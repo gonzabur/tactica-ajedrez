@@ -172,7 +172,7 @@ window.App = (function () {
           '<span class="bar-track"><span class="bar-fill" style="width:' +
             Math.round(p.learned / p.total * 100) + '%"></span></span>' +
           '<small class="opening-count">' + p.learned + "/" + p.total + " aprendidas" +
-            (p.solid ? " · " + p.solid + " dominadas" : "") + "</small>" +
+            (p.solid ? "<br>" + p.solid + (p.solid === 1 ? " dominada" : " dominadas") : "") + "</small>" +
         "</button>";
       }).join("") + "</div>" +
       '<button class="link-row" data-nav="#/aperturas/catalogo">Cambiar aperturas<span>›</span></button>';

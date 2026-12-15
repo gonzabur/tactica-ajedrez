@@ -33,7 +33,7 @@ ICON_TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
     <rect x="128" y="384" width="128" height="128" fill="#ffffff"/>
     <rect x="384" y="384" width="128" height="128" fill="#ffffff"/>
   </g>
-  <g transform="translate(78 74) scale(7.9)">{piece}</g>
+  <g transform="translate(41 45.2) scale(4.3)">{piece}</g>
 </svg>
 """
 
@@ -47,7 +47,7 @@ def inner_svg(path):
 
 
 def main():
-    piece = inner_svg(os.path.join(ASSETS, "pieces", "cburnett", "wN.svg"))
+    piece = inner_svg(os.path.join(ASSETS, "pieces", "propias", "wN.svg"))
     icon_path = os.path.join(ASSETS, "icon.svg")
     with open(icon_path, "w", encoding="utf-8") as fh:
         fh.write(ICON_TEMPLATE.format(piece=piece))

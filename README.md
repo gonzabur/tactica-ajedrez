@@ -211,6 +211,8 @@ que acordarse si se sube a mano.
   | Trazo (totoy) | Kosal Sen | CC BY 4.0 |
   | Relieve | Colin M. L. Burnett (variante con sombreado, generada por `tools/build_pieces_3d.py`) | GPLv2+ |
   | Propias | Gonzalo (diseño original; el caballo blanco es también el icono de la app) | — |
+  | Propias 2 | Gonzalo (variante de Propias con peón sin collar) | — |
+  | Propias 3 | Gonzalo (Propias 2 con base única abombada en todas las piezas) | — |
 
   Las licencias están tomadas de
   [COPYING.md de lila](https://github.com/lichess-org/lila/blob/master/COPYING.md).

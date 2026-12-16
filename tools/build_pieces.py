@@ -35,6 +35,8 @@ SETS = [
     ("spatial",    "Espaciales", "Maurizio Monge · MIT"),
     ("totoy",      "Trazo",      "Kosal Sen · CC BY 4.0"),
     ("propias",    "Propias",    "Diseño propio de Gonzalo"),
+    ("propias-2",  "Propias 2",  "Diseño propio de Gonzalo"),
+    ("propias-3",  "Propias 3",  "Diseño propio de Gonzalo"),
 ]
 
 # "cburnett3d" no viene de ningún sitio: build_pieces_3d.py lo genera a partir

@@ -3,4 +3,4 @@
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
 window.APP_VERSION = "1.1.24";
-window.APP_COMMIT = "ea5b22b";
+window.APP_COMMIT = "3053e58";

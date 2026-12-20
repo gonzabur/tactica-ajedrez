@@ -98,7 +98,7 @@ window.App = (function () {
           return '<option value="' + o[0] + '"' + (o[0] === section ? " selected" : "") + ">" +
             o[1] + "</option>";
         }).join("") + "</select></label>" +
-      '<button class="icon-btn" data-nav="#/ajustes" aria-label="Ajustes">⚙</button>' +
+      '<button class="icon-btn" data-nav="#/ajustes" aria-label="Ajustes">' + GEAR + "</button>" +
     "</header>";
   }
 
@@ -270,9 +270,24 @@ window.App = (function () {
       "</button>";
   }
 
+  // Táctica usa las piezas blancas de «Propias 3». Como <img> y no en línea:
+  // todas definen un clipPath "s0" y en línea se pisarían unas a otras.
   function modeIcon(kind) {
-    return { survival: "♞", rated: "♛", themes: "♜", rush: "♝", review: "↻", learn: "♙" }[kind] || "♟";
+    var piece = { survival: "wN", rated: "wQ", themes: "wR", rush: "wB" }[kind];
+    if (piece) {
+      return '<img src="data:image/svg+xml,' +
+        encodeURIComponent(window.PIECE_SETS["propias-3"].pieces[piece]) + '" alt="">';
+    }
+    return { review: "↻", learn: "♙" }[kind] || "♟";
   }
+
+  // Rueda dentada al estilo de «gearshape» de SF Symbols (dibujo propio).
+  var GEAR = '<svg class="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linejoin="round"><path d="M19.55 9.67L22.05 10.27L22.05 13.73L19.55 14.33' +
+    'L18.99 15.69L20.33 17.89L17.89 20.33L15.69 18.99L14.33 19.55L13.73 22.05L10.27 22.05L9.67 19.55' +
+    'L8.31 18.99L6.11 20.33L3.67 17.89L5.01 15.69L4.45 14.33L1.95 13.73L1.95 10.27L4.45 9.67L5.01 8.31' +
+    'L3.67 6.11L6.11 3.67L8.31 5.01L9.67 4.45L10.27 1.95L13.73 1.95L14.33 4.45L15.69 5.01L17.89 3.67' +
+    'L20.33 6.11L18.99 8.31Z"/><circle cx="12" cy="12" r="3.4"/></svg>';
 
   /** Mini gráfica de la evolución del rating. */
   function sparkline(history) {

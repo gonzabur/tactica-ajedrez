@@ -98,11 +98,57 @@ window.App = (function () {
           return '<option value="' + o[0] + '"' + (o[0] === section ? " selected" : "") + ">" +
             o[1] + "</option>";
         }).join("") + "</select></label>" +
+      themeButton() +
       '<button class="icon-btn" data-nav="#/ajustes" aria-label="Ajustes">' + GEAR + "</button>" +
     "</header>";
   }
 
+  // Botón de modo claro/oscuro copiado del de la suite MKV a M4V (icono de
+  // «Modo oscuro» del Centro de control de macOS): al pulsar, el icono se
+  // encoge y gira media vuelta, el anillo en un sentido y el disco al revés.
+  var themeTurn = 0;   // grados acumulados: cada cambio añade 180
+
+  function themeButton() {
+    var dark = resolvedTheme() === "dark";
+    return '<button class="icon-btn theme-btn" id="theme-btn" aria-label="Cambiar a modo ' +
+      (dark ? "claro" : "oscuro") + '"><svg viewBox="-20 -20 40 40" aria-hidden="true">' +
+      '<circle r="12" fill="currentColor"/><circle r="9.6" class="hole"/>' +
+      '<path id="theme-out" d="M0-9.6A9.6 9.6 0 0 0 0 9.6Z" fill="currentColor"/>' +
+      '<circle id="theme-in-bg" r="4.8" class="hole"/>' +
+      '<path id="theme-in" d="M0 4.8A4.8 4.8 0 0 0 0-4.8Z" fill="currentColor"/></svg></button>';
+  }
+
+  function drawThemeIcon(turn, scale) {
+    var out = document.getElementById("theme-out");
+    if (!out) return;
+    out.setAttribute("transform", "scale(" + scale + ") rotate(" + turn + ")");
+    document.getElementById("theme-in").setAttribute("transform", "scale(" + scale + ") rotate(" + -turn + ")");
+    document.getElementById("theme-in-bg").setAttribute("transform", "scale(" + scale + ")");
+  }
+
+  function wireThemeButton() {
+    var btn = root.querySelector("#theme-btn");
+    drawThemeIcon(themeTurn, 1);
+    btn.addEventListener("click", function () {
+      if (btn.disabled) return;
+      var dark = resolvedTheme() !== "dark";
+      window.Store.setSetting("theme", dark ? "dark" : "light");
+      applyAppearance();
+      btn.setAttribute("aria-label", "Cambiar a modo " + (dark ? "claro" : "oscuro"));
+      var from = themeTurn, start = null;
+      themeTurn += 180;
+      btn.disabled = true;
+      requestAnimationFrame(function step(now) {
+        start = start || now;
+        var t = Math.min(1, (now - start) / 450);
+        drawThemeIcon(from + 180 * t * t * (3 - 2 * t), 1 - 0.4 * Math.sin(Math.PI * t));
+        if (t < 1) requestAnimationFrame(step); else btn.disabled = false;
+      });
+    });
+  }
+
   function wireSection() {
+    wireThemeButton();
     root.querySelector("#section-select").addEventListener("change", function (e) {
       window.Store.setSetting("section", e.target.value);
       home();
@@ -686,12 +732,6 @@ window.App = (function () {
     { id: "noche",   name: "Noche" }
   ];
 
-  var THEME_OPTIONS = [
-    { id: "auto",  name: "Automático" },
-    { id: "light", name: "Claro" },
-    { id: "dark",  name: "Oscuro" }
-  ];
-
   /** Tema efectivo: "automático" se resuelve mirando el ajuste del sistema. */
   function resolvedTheme() {
     var choice = window.Store.settings.theme || "auto";
@@ -726,13 +766,6 @@ window.App = (function () {
       "</div>" +
 
       '<h2 class="section-title">Aspecto</h2>' +
-
-      '<h3 class="pref-label">Tema</h3>' +
-      '<div class="segmented">' + THEME_OPTIONS.map(function (t) {
-        return '<button data-theme="' + t.id + '"' +
-          (s.theme === t.id ? ' class="on"' : "") + ">" + esc(t.name) + "</button>";
-      }).join("") + "</div>" +
-      '<p class="credit-line">Automático sigue el modo claro u oscuro de tu iPhone.</p>' +
 
       '<h3 class="pref-label">Color del tablero</h3>' +
       '<div class="picker-grid">' + BOARDS.map(function (b) {
@@ -783,12 +816,6 @@ window.App = (function () {
       if (key === "sound") window.Sound.setEnabled(window.Store.settings[key]);
       e.currentTarget.classList.toggle("on", window.Store.settings[key]);
       e.currentTarget.setAttribute("aria-checked", String(window.Store.settings[key]));
-    });
-
-    on("[data-theme]", function (e) {
-      window.Store.setSetting("theme", e.currentTarget.getAttribute("data-theme"));
-      applyAppearance();
-      settings();      // se repinta para que la opción marcada sea la nueva
     });
 
     on("[data-board-pick]", function (e) {

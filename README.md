@@ -82,9 +82,9 @@ empeora la posición.
 
 ## Común a toda la app
 
-En **Ajustes** se puede elegir tema claro u oscuro (o dejarlo en automático,
-siguiendo al sistema), entre seis colores de tablero y entre siete juegos de
-piezas. Uno de ellos, «Relieve», no es un juego descargado: `tools/build_pieces_3d.py`
+El botón redondo a la izquierda de la rueda de Ajustes cambia entre modo claro
+y oscuro (hasta pulsarlo por primera vez, la app sigue al sistema). En **Ajustes**
+se elige entre seis colores de tablero y entre diez juegos de piezas. Uno de ellos, «Relieve», no es un juego descargado: `tools/build_pieces_3d.py`
 toma las piezas planas de cburnett y les aplica un degradado de luz más un
 filtro de brillo especular y sombra proyectada, dando un efecto de volumen
 sin depender de ningún set con licencia dudosa (el estilo con sombreado tipo

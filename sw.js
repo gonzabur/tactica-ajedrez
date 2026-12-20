@@ -5,7 +5,7 @@
  * Al cambiar cualquier fichero hay que subir CACHE_VERSION para que el móvil
  * se descargue la versión nueva.
  */
-const CACHE_VERSION = "tactica-974f1fcf";
+const CACHE_VERSION = "tactica-b16ec31f";
 
 const ASSETS = [
   "./",

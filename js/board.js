@@ -113,6 +113,13 @@ window.Board = (function () {
       el.style.transform = "translate(" + p[0] * 100 + "%," + p[1] * 100 + "%)";
     }
 
+    /** " corner-tl", etc. si la casilla se ve en una esquina del tablero; si no, "". */
+    function cornerClass(sq) {
+      var p = viewPos(sq);
+      if (p[0] % 7 || p[1] % 7) return "";
+      return " corner-" + (p[1] ? "b" : "t") + (p[0] ? "r" : "l");
+    }
+
     /** Casilla bajo un punto de la pantalla, o null si cae fuera del tablero. */
     function squareAt(clientX, clientY) {
       var rect = root.getBoundingClientRect();
@@ -202,7 +209,7 @@ window.Board = (function () {
         mark(state.lastMove[0], "last");
         mark(state.lastMove[1], "last");
       }
-      if (state.check) mark(state.check, state.mate ? "mate" : "check");
+      if (state.check) mark(state.check, state.mate ? "mate" + cornerClass(state.check) : "check");
       if (state.guide) {
         mark(state.guide[0], "guide");
         mark(state.guide[1], "guide");

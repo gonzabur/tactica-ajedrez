@@ -210,9 +210,9 @@ que acordarse si se sube a mano.
   | Espaciales (spatial) | Maurizio Monge | MIT |
   | Trazo (totoy) | Kosal Sen | CC BY 4.0 |
   | Relieve | Colin M. L. Burnett (variante con sombreado, generada por `tools/build_pieces_3d.py`) | GPLv2+ |
-  | Propias | Gonzalo (diseño original; el caballo blanco es también el icono de la app) | — |
+  | Propias | Gonzalo (diseño original) | — |
   | Propias 2 | Gonzalo (variante de Propias con peón sin collar) | — |
-  | Propias 3 | Gonzalo (Propias 2 con base única abombada en todas las piezas) | — |
+  | Propias 3 | Gonzalo (Propias 2 con base única abombada en todas las piezas; el caballo blanco es también el icono de la app) | — |
 
   Las licencias están tomadas de
   [COPYING.md de lila](https://github.com/lichess-org/lila/blob/master/COPYING.md).

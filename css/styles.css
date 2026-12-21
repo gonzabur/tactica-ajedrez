@@ -1190,12 +1190,19 @@ html.standalone, html.standalone body { height: 100vh; }
    claro es marrón y ahí se veía sucio. */
 .mark.mate {
   background: radial-gradient(circle at center,
-    #d2202a 0%, #a90f1d 52%, #7c0713 100%);
+    #d2202a 0%, #a90f1d 52%, #7c0713 100%) content-box;
+  padding: 2px;                   /* el rojo acaba bajo el cerco: no asoma por fuera */
 }
+/* En una esquina del tablero el cerco sigue su curva; si no, el recorte del
+   tablero lo deja más fino ahí. La clase la pone board.js. */
+.mark.mate.corner-tl { border-top-left-radius: 8px; }
+.mark.mate.corner-tr { border-top-right-radius: 8px; }
+.mark.mate.corner-bl { border-bottom-left-radius: 8px; }
+.mark.mate.corner-br { border-bottom-right-radius: 8px; }
 .mark.mate::after {
   content: ""; position: absolute; inset: 0;
   box-shadow: inset 0 0 0 4px #ffd24a;
-  border-radius: 2px;
+  border-radius: inherit;
   animation: mate-ring .55s cubic-bezier(.2, .9, .3, 1) both;
 }
 

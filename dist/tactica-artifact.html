@@ -1210,12 +1210,19 @@ html.standalone, html.standalone body { height: 100vh; }
    claro es marrón y ahí se veía sucio. */
 .mark.mate {
   background: radial-gradient(circle at center,
-    #d2202a 0%, #a90f1d 52%, #7c0713 100%);
+    #d2202a 0%, #a90f1d 52%, #7c0713 100%) content-box;
+  padding: 2px;                   /* el rojo acaba bajo el cerco: no asoma por fuera */
 }
+/* En una esquina del tablero el cerco sigue su curva; si no, el recorte del
+   tablero lo deja más fino ahí. La clase la pone board.js. */
+.mark.mate.corner-tl { border-top-left-radius: 8px; }
+.mark.mate.corner-tr { border-top-right-radius: 8px; }
+.mark.mate.corner-bl { border-bottom-left-radius: 8px; }
+.mark.mate.corner-br { border-bottom-right-radius: 8px; }
 .mark.mate::after {
   content: ""; position: absolute; inset: 0;
   box-shadow: inset 0 0 0 4px #ffd24a;
-  border-radius: 2px;
+  border-radius: inherit;
   animation: mate-ring .55s cubic-bezier(.2, .9, .3, 1) both;
 }
 
@@ -73933,6 +73940,13 @@ window.Board = (function () {
       el.style.transform = "translate(" + p[0] * 100 + "%," + p[1] * 100 + "%)";
     }
 
+    /** " corner-tl", etc. si la casilla se ve en una esquina del tablero; si no, "". */
+    function cornerClass(sq) {
+      var p = viewPos(sq);
+      if (p[0] % 7 || p[1] % 7) return "";
+      return " corner-" + (p[1] ? "b" : "t") + (p[0] ? "r" : "l");
+    }
+
     /** Casilla bajo un punto de la pantalla, o null si cae fuera del tablero. */
     function squareAt(clientX, clientY) {
       var rect = root.getBoundingClientRect();
@@ -74022,7 +74036,7 @@ window.Board = (function () {
         mark(state.lastMove[0], "last");
         mark(state.lastMove[1], "last");
       }
-      if (state.check) mark(state.check, state.mate ? "mate" : "check");
+      if (state.check) mark(state.check, state.mate ? "mate" + cornerClass(state.check) : "check");
       if (state.guide) {
         mark(state.guide[0], "guide");
         mark(state.guide[1], "guide");
@@ -77318,7 +77332,7 @@ document.addEventListener("DOMContentLoaded", window.App.boot);
  * Versión mostrada en Ajustes. La rellena tools/publicar.sh: sube el último
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
-window.APP_VERSION = "1.1.23";
-window.APP_COMMIT = "ea5b22b";
+window.APP_VERSION = "1.1.24";
+window.APP_COMMIT = "3053e58";
 
 </script>

@@ -1177,6 +1177,15 @@ html.standalone, html.standalone body { height: 100vh; }
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
   scale: 1.18;
 }
+/* Mate: el rey cae y se queda tumbado. Se gira el dibujo y no .piece, que ya
+   usa su transform para colocarse en la casilla. */
+.piece.fallen > svg { transform: rotate(-90deg); }
+.piece.falling > svg { animation: king-fall .55s both; }
+@keyframes king-fall {
+  0%   { transform: none; animation-timing-function: ease-in; }
+  60%  { transform: rotate(-96deg); }
+  78%  { transform: rotate(-84deg); }
+}
 .piece.taken {
   z-index: 2;
   transition: opacity .16s ease;
@@ -1265,6 +1274,18 @@ html.standalone, html.standalone body { height: 100vh; }
   background-color: var(--right-bright);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
 }
+/* Mate dado por el jugador: el visto llena la casilla, se encoge hasta la
+   esquina más alejada del rey (--x, --y: badgeSpot en board.js) y se queda. */
+.mark.flash-right.solved::after {
+  left: var(--x); top: var(--y); right: auto;
+  width: 44%; height: 44%;
+  animation: solved-tick .65s .28s both;
+}
+@keyframes solved-tick {
+  0%  { opacity: 0; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+  15%, 60% { opacity: 1; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+}
+.mark.flash-right.solved.still::after { animation: none; }
 .mark.flash-wrong::after {
   background-color: var(--wrong-bright);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
@@ -1333,6 +1354,7 @@ html.standalone, html.standalone body { height: 100vh; }
   }
   .mark.flash-right::after, .mark.flash-wrong::after { transform: scale(1); }
   .mark.mate::after { animation: none; opacity: 1; }
+  .mark.flash-right.solved::after, .piece.falling > svg { animation: none; }
   .mark.hint-hold::after { animation: none; opacity: 1; }
   .arrow, .arrow-num { animation: none; }
 }
@@ -73907,6 +73929,8 @@ window.Board = (function () {
       lastMove: null,      // [origen, destino]
       check: null,         // casilla del rey en jaque
       mate: false,         // ...y si además es mate, que se vea distinto
+      solved: false,       // el mate lo ha dado el jugador: visto fijo en su pieza
+      still: true,         // posición colocada sin animar: el mate sale ya acabado
       guide: null,         // [origen, destino] de la jugada que hay que hacer (aprender)
       arrows: [],          // flechas numeradas del plan: [{ from, to, kind }]
       hint: null,          // pista fija que parpadea: { from, to } (to puede faltar)
@@ -73957,6 +73981,14 @@ window.Board = (function () {
       var p = viewPos(sq);
       if (p[0] % 7 || p[1] % 7) return "";
       return " corner-" + (p[1] ? "b" : "t") + (p[0] ? "r" : "l");
+    }
+
+    /** Esquina de `sq` (en % de la casilla) para una insignia, en el lado
+     *  contrario a `other` y sin salirse del tablero, que la recortaría. */
+    function badgeSpot(sq, other) {
+      var a = viewPos(sq), b = viewPos(other);
+      var right = a[0] === b[0] ? a[0] < 7 : a[0] > b[0];
+      return [right ? (a[0] === 7 ? 53 : 66) : (a[0] === 0 ? 3 : -10), a[1] === 0 ? 3 : -10];
     }
 
     /** Casilla bajo un punto de la pantalla, o null si cae fuera del tablero. */
@@ -74022,6 +74054,8 @@ window.Board = (function () {
       for (var sq in state.pieces) {
         var el = document.createElement("div");
         el.className = "piece";
+        // el rey que recibe mate cae; al volver a esa posición ya está tumbado
+        if (state.mate && sq === state.check) el.className += state.still ? " fallen" : " fallen falling";
         el.innerHTML = svgFor(state.pieces[sq]);
         place(el, sq);
         piecesLayer.appendChild(el);
@@ -74042,6 +74076,7 @@ window.Board = (function () {
         el.className = "mark " + cls + (dark ? " on-dark" : " on-light");
         place(el, sq);
         frag.appendChild(el);
+        return el;
       }
 
       if (state.lastMove) {
@@ -74049,6 +74084,12 @@ window.Board = (function () {
         mark(state.lastMove[1], "last");
       }
       if (state.check) mark(state.check, state.mate ? "mate" + cornerClass(state.check) : "check");
+      if (state.mate && state.solved) {
+        var spot = badgeSpot(state.lastMove[1], state.check);
+        var tick = mark(state.lastMove[1], "flash-right solved" + (state.still ? " still" : ""));
+        tick.style.setProperty("--x", spot[0] + "%");
+        tick.style.setProperty("--y", spot[1] + "%");
+      }
       if (state.guide) {
         mark(state.guide[0], "guide");
         mark(state.guide[1], "guide");
@@ -74346,6 +74387,8 @@ window.Board = (function () {
         state.lastMove = opts.lastMove || (from ? [from, to] : null);
         state.check = opts.check || null;
         state.mate = !!opts.mate;
+        state.solved = !!opts.solved;
+        state.still = !mover;
 
         if (!mover) {
           state.pieces = next;
@@ -74582,14 +74625,15 @@ window.PuzzlePlayer = (function () {
     }
 
     /** Apunta en la línea la jugada recién hecha sobre `game` y la pinta. */
-    function record(move, animate) {
+    function record(move, animate, byUser) {
       line.push({
         fen: game.fen(),
         san: move.san,
         from: move.from,
         to: move.to,
         checkSq: checkSquare(),
-        mate: game.in_checkmate()
+        mate: game.in_checkmate(),
+        solved: !!byUser && game.in_checkmate()
       });
       viewAt = line.length - 1;
       refresh(animate ? [move.from, move.to] : null);
@@ -74602,7 +74646,8 @@ window.PuzzlePlayer = (function () {
       board.setPosition(step.fen, {
         lastMove: step.from ? [step.from, step.to] : null,
         check: step.checkSq,
-        mate: step.mate
+        mate: step.mate,
+        solved: step.solved
       });
     }
 
@@ -74629,7 +74674,8 @@ window.PuzzlePlayer = (function () {
       board.setPosition(game.fen(), {
         animate: animate || null,
         check: checkSquare(),
-        mate: game.in_checkmate()
+        mate: game.in_checkmate(),
+        solved: line[viewAt].solved
       });
     }
 
@@ -74746,8 +74792,8 @@ window.PuzzlePlayer = (function () {
       }
 
       lockBoard();
-      record(move, true);
-      board.flash(to, "right");
+      record(move, true, true);
+      if (!isMate) board.flash(to, "right");   // en el mate el visto se queda: lo pinta el tablero
 
       // un mate fuera de la línea principal también da el puzzle por resuelto
       if (isMate && played !== expected) { succeed(); return; }
@@ -76039,7 +76085,8 @@ window.Play = (function () {
     }
 
     if (mode.autoNext) {
-      pending = window.setTimeout(nextPuzzle, 1000);
+      // tras un mate, un respiro para ver caer al rey; contra el reloj no, que cuesta tiempo
+      pending = window.setTimeout(nextPuzzle, res.mate && !mode.timed ? 1600 : 1000);
     } else {
       renderActions("solved", res.puzzle);
     }
@@ -77344,8 +77391,8 @@ document.addEventListener("DOMContentLoaded", window.App.boot);
  * Versión mostrada en Ajustes. La rellena tools/publicar.sh: sube el último
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
-window.APP_VERSION = "1.1.24";
-window.APP_COMMIT = "3053e58";
+window.APP_VERSION = "1.1.25";
+window.APP_COMMIT = "89eb88f";
 
 </script>
 </body>

@@ -1145,6 +1145,15 @@ html.standalone, html.standalone body { height: 100vh; }
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
   scale: 1.18;
 }
+/* Mate: el rey cae y se queda tumbado. Se gira el dibujo y no .piece, que ya
+   usa su transform para colocarse en la casilla. */
+.piece.fallen > svg { transform: rotate(-90deg); }
+.piece.falling > svg { animation: king-fall .55s both; }
+@keyframes king-fall {
+  0%   { transform: none; animation-timing-function: ease-in; }
+  60%  { transform: rotate(-96deg); }
+  78%  { transform: rotate(-84deg); }
+}
 .piece.taken {
   z-index: 2;
   transition: opacity .16s ease;
@@ -1233,6 +1242,18 @@ html.standalone, html.standalone body { height: 100vh; }
   background-color: var(--right-bright);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
 }
+/* Mate dado por el jugador: el visto llena la casilla, se encoge hasta la
+   esquina más alejada del rey (--x, --y: badgeSpot en board.js) y se queda. */
+.mark.flash-right.solved::after {
+  left: var(--x); top: var(--y); right: auto;
+  width: 44%; height: 44%;
+  animation: solved-tick .65s .28s both;
+}
+@keyframes solved-tick {
+  0%  { opacity: 0; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+  15%, 60% { opacity: 1; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+}
+.mark.flash-right.solved.still::after { animation: none; }
 .mark.flash-wrong::after {
   background-color: var(--wrong-bright);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
@@ -1301,6 +1322,7 @@ html.standalone, html.standalone body { height: 100vh; }
   }
   .mark.flash-right::after, .mark.flash-wrong::after { transform: scale(1); }
   .mark.mate::after { animation: none; opacity: 1; }
+  .mark.flash-right.solved::after, .piece.falling > svg { animation: none; }
   .mark.hint-hold::after { animation: none; opacity: 1; }
   .arrow, .arrow-num { animation: none; }
 }

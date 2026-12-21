@@ -11,10 +11,11 @@
 <body>
 <pre id="out">Ejecutando…</pre>
 
-<!-- Mismo orden de carga que index.html (sin app.js/play.js/board.js: aquí
-     no se pinta nada, solo se llama a la lógica). -->
+<!-- Mismo orden de carga que index.html (sin app.js/play.js: el tablero
+     se crea suelto, fuera de la página). -->
 <script src="vendor/chess.js"></script>
 <script src="js/pieces.js"></script>
+<script src="js/board.js"></script>
 <script src="data/puzzles.js"></script>
 <script src="js/themes.js"></script>
 <script src="js/storage.js"></script>
@@ -336,6 +337,27 @@
     } finally {
       window.Store.importJson(saved);
     }
+  })();
+
+  // --- mate en el tablero ----------------------------------------------------
+  (function () {
+    var host = document.createElement("div");
+    var b = window.Board.create(host, {});
+    var fen = "5Qk1/pp5p/2p3p1/3b2qn/3P4/PP6/6PP/4RRK1 b - - 0 1";
+    var tick = function () { return host.querySelector(".mark.solved"); };
+    b.setPosition(fen, { lastMove: ["e7", "f8"], check: "g8", mate: true, solved: true });
+    assert("Mate: el rey queda tumbado y el visto en la pieza que da mate",
+      host.querySelectorAll(".piece.fallen").length === 1 && !!tick());
+    var x = tick().style.getPropertyValue("--x");
+    b.setOrientation("b");
+    assert("Mate: el visto va al lado contrario del rey, también con el tablero girado",
+      x === "-10%" && tick().style.getPropertyValue("--x") === "66%",
+      x + " / " + tick().style.getPropertyValue("--x"));
+    b.setPosition(fen, { check: "g8", lastMove: ["e7", "f8"], mate: true });
+    assert("Mate: en la solución enseñada cae el rey, pero sin visto",
+      !tick() && !!host.querySelector(".piece.fallen"));
+    b.setPosition(fen, { check: "g8" });
+    assert("Mate: sin mate no hay rey tumbado", !host.querySelector(".piece.fallen"));
   })();
 
   // --- resultado -------------------------------------------------------------

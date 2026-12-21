@@ -68,6 +68,8 @@ window.Board = (function () {
       lastMove: null,      // [origen, destino]
       check: null,         // casilla del rey en jaque
       mate: false,         // ...y si además es mate, que se vea distinto
+      solved: false,       // el mate lo ha dado el jugador: visto fijo en su pieza
+      still: true,         // posición colocada sin animar: el mate sale ya acabado
       guide: null,         // [origen, destino] de la jugada que hay que hacer (aprender)
       arrows: [],          // flechas numeradas del plan: [{ from, to, kind }]
       hint: null,          // pista fija que parpadea: { from, to } (to puede faltar)
@@ -118,6 +120,14 @@ window.Board = (function () {
       var p = viewPos(sq);
       if (p[0] % 7 || p[1] % 7) return "";
       return " corner-" + (p[1] ? "b" : "t") + (p[0] ? "r" : "l");
+    }
+
+    /** Esquina de `sq` (en % de la casilla) para una insignia, en el lado
+     *  contrario a `other` y sin salirse del tablero, que la recortaría. */
+    function badgeSpot(sq, other) {
+      var a = viewPos(sq), b = viewPos(other);
+      var right = a[0] === b[0] ? a[0] < 7 : a[0] > b[0];
+      return [right ? (a[0] === 7 ? 53 : 66) : (a[0] === 0 ? 3 : -10), a[1] === 0 ? 3 : -10];
     }
 
     /** Casilla bajo un punto de la pantalla, o null si cae fuera del tablero. */
@@ -183,6 +193,8 @@ window.Board = (function () {
       for (var sq in state.pieces) {
         var el = document.createElement("div");
         el.className = "piece";
+        // el rey que recibe mate cae; al volver a esa posición ya está tumbado
+        if (state.mate && sq === state.check) el.className += state.still ? " fallen" : " fallen falling";
         el.innerHTML = svgFor(state.pieces[sq]);
         place(el, sq);
         piecesLayer.appendChild(el);
@@ -203,6 +215,7 @@ window.Board = (function () {
         el.className = "mark " + cls + (dark ? " on-dark" : " on-light");
         place(el, sq);
         frag.appendChild(el);
+        return el;
       }
 
       if (state.lastMove) {
@@ -210,6 +223,12 @@ window.Board = (function () {
         mark(state.lastMove[1], "last");
       }
       if (state.check) mark(state.check, state.mate ? "mate" + cornerClass(state.check) : "check");
+      if (state.mate && state.solved) {
+        var spot = badgeSpot(state.lastMove[1], state.check);
+        var tick = mark(state.lastMove[1], "flash-right solved" + (state.still ? " still" : ""));
+        tick.style.setProperty("--x", spot[0] + "%");
+        tick.style.setProperty("--y", spot[1] + "%");
+      }
       if (state.guide) {
         mark(state.guide[0], "guide");
         mark(state.guide[1], "guide");
@@ -507,6 +526,8 @@ window.Board = (function () {
         state.lastMove = opts.lastMove || (from ? [from, to] : null);
         state.check = opts.check || null;
         state.mate = !!opts.mate;
+        state.solved = !!opts.solved;
+        state.still = !mover;
 
         if (!mover) {
           state.pieces = next;

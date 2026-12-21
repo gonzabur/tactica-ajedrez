@@ -11,7 +11,7 @@ const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css?v=291d70ac",
+  "./css/styles.css?v=919066ff",
   "./vendor/chess.js",
   "./data/puzzles.js",
   "./data/openings.js",

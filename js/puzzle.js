@@ -73,14 +73,15 @@ window.PuzzlePlayer = (function () {
     }
 
     /** Apunta en la línea la jugada recién hecha sobre `game` y la pinta. */
-    function record(move, animate) {
+    function record(move, animate, byUser) {
       line.push({
         fen: game.fen(),
         san: move.san,
         from: move.from,
         to: move.to,
         checkSq: checkSquare(),
-        mate: game.in_checkmate()
+        mate: game.in_checkmate(),
+        solved: !!byUser && game.in_checkmate()
       });
       viewAt = line.length - 1;
       refresh(animate ? [move.from, move.to] : null);
@@ -93,7 +94,8 @@ window.PuzzlePlayer = (function () {
       board.setPosition(step.fen, {
         lastMove: step.from ? [step.from, step.to] : null,
         check: step.checkSq,
-        mate: step.mate
+        mate: step.mate,
+        solved: step.solved
       });
     }
 
@@ -120,7 +122,8 @@ window.PuzzlePlayer = (function () {
       board.setPosition(game.fen(), {
         animate: animate || null,
         check: checkSquare(),
-        mate: game.in_checkmate()
+        mate: game.in_checkmate(),
+        solved: line[viewAt].solved
       });
     }
 
@@ -237,8 +240,8 @@ window.PuzzlePlayer = (function () {
       }
 
       lockBoard();
-      record(move, true);
-      board.flash(to, "right");
+      record(move, true, true);
+      if (!isMate) board.flash(to, "right");   // en el mate el visto se queda: lo pinta el tablero
 
       // un mate fuera de la línea principal también da el puzzle por resuelto
       if (isMate && played !== expected) { succeed(); return; }

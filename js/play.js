@@ -247,7 +247,8 @@ window.Play = (function () {
     }
 
     if (mode.autoNext) {
-      pending = window.setTimeout(nextPuzzle, 1000);
+      // tras un mate, un respiro para ver caer al rey; contra el reloj no, que cuesta tiempo
+      pending = window.setTimeout(nextPuzzle, res.mate && !mode.timed ? 1600 : 1000);
     } else {
       renderActions("solved", res.puzzle);
     }

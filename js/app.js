@@ -319,12 +319,12 @@ window.App = (function () {
   // Táctica usa las piezas blancas de «Propias 3». Como <img> y no en línea:
   // todas definen un clipPath "s0" y en línea se pisarían unas a otras.
   function modeIcon(kind) {
-    var piece = { survival: "wN", rated: "wQ", themes: "wR", rush: "wB" }[kind];
+    var piece = { survival: "wN", rated: "wQ", themes: "wR", rush: "wB", learn: "wP" }[kind];
     if (piece) {
       return '<img src="data:image/svg+xml,' +
         encodeURIComponent(window.PIECE_SETS["propias-3"].pieces[piece]) + '" alt="">';
     }
-    return { review: "↻", learn: "♙" }[kind] || "♟";
+    return { review: "↻" }[kind] || "♟";
   }
 
   // Rueda dentada al estilo de «gearshape» de SF Symbols (dibujo propio).

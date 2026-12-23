@@ -73250,7 +73250,7 @@ window.THEMES = (function () {
       .sort(function (a, b) { return (GENERIC[a] || 0) - (GENERIC[b] || 0); });
   }
 
-  return { groups: groups, name: name, desc: desc, ranked: ranked, labels: labels };
+  return { groups: groups, name: name, desc: desc, ranked: ranked, labels: labels, generic: GENERIC };
 })();
 
 </script>
@@ -73331,18 +73331,25 @@ window.Store = (function () {
   var saveTimer = null;
   function save() {
     // se escribe agrupado: durante una racha se resuelven puzzles muy seguidos
-    if (saveTimer) return;
-    saveTimer = window.setTimeout(function () {
-      saveTimer = null;
-      try {
-        window.localStorage.setItem(KEY, JSON.stringify(state));
-      } catch (e) {
-        // cuota llena: soltar la mitad del historial de vistos y reintentar
-        state.seen = state.seen.slice(state.seen.length >> 1);
-        try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e2) { /* nada que hacer */ }
-      }
-    }, 250);
+    if (!saveTimer) saveTimer = window.setTimeout(write, 250);
   }
+
+  function write() {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {
+      // cuota llena: soltar la mitad del historial de vistos y reintentar
+      state.seen = state.seen.slice(state.seen.length >> 1);
+      try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e2) { /* nada que hacer */ }
+    }
+  }
+
+  // al cerrar la app o pasar a otra no se puede esperar a que venza el plazo
+  function flush() { if (saveTimer) write(); }
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
 
   function todayKey(d) {
     d = d || new Date();
@@ -73461,7 +73468,8 @@ window.Store = (function () {
     var byTheme = state.stats.byTheme;
     var rows = [];
     for (var t in byTheme) {
-      if (!window.THEMES.labels[t]) continue;
+      // "Medio juego" o "Cortos" no son motivos que se puedan reforzar
+      if (!window.THEMES.labels[t] || window.THEMES.generic[t]) continue;
       var e = byTheme[t];
       var total = e.ok + e.ko;
       if (total < minAttempts) continue;
@@ -73510,7 +73518,7 @@ window.Store = (function () {
     state = merge(clone(defaults), parsed);
     seenSet = {};
     for (var i = 0; i < state.seen.length; i++) seenSet[state.seen[i]] = 1;
-    save();
+    setSetting("theme", state.settings.theme);   // también su clave suelta; ya guarda todo
   }
 
   return {
@@ -73596,19 +73604,17 @@ window.Rating = (function () {
  */
 window.Sound = (function () {
   var ctx = null;
-  var enabled = true;
 
   function unlock() {
-    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    if (ctx.state === "suspended") ctx.resume();
+    if (!ctx && AC) ctx = new AC();
+    // no solo "suspended": tras una llamada iOS lo deja en "interrupted"
+    if (ctx && ctx.state !== "running") ctx.resume();
   }
 
   /** Un tono simple con envolvente para que no suene a pitido pelado. */
   function tone(freq, opts) {
-    if (!ctx || !enabled) return;
+    if (!ctx || !window.Store.settings.sound) return;
     opts = opts || {};
     var t0 = ctx.currentTime + (opts.delay || 0);
     var dur = opts.duration || 0.08;
@@ -73631,7 +73637,7 @@ window.Sound = (function () {
 
   /** Ruido corto filtrado: el "golpe" de la pieza al caer. */
   function thud(volume, cutoff) {
-    if (!ctx || !enabled) return;
+    if (!ctx || !window.Store.settings.sound) return;
     var dur = 0.09;
     var buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
     var data = buffer.getChannelData(0);
@@ -73651,7 +73657,6 @@ window.Sound = (function () {
 
   var api = {
     unlock: unlock,
-    setEnabled: function (on) { enabled = !!on; if (on) unlock(); },
     move: function () { thud(0.22, 800); tone(220, { duration: 0.05, volume: 0.07 }); },
     capture: function () { thud(0.34, 1400); tone(160, { to: 110, duration: 0.09, volume: 0.12 }); },
     check: function () { tone(880, { to: 1180, duration: 0.09, volume: 0.12, type: "square" }); },
@@ -74049,6 +74054,15 @@ window.Board = (function () {
         piecesLayer.appendChild(el);
         els[sq] = el;
       }
+      // redibujar no debe soltar la pieza que se está arrastrando
+      if (drag && els[drag.from]) {
+        var held = els[drag.from];
+        if (drag.active) {
+          held.classList.add("dragging");
+          held.style.transform = drag.el.style.transform;
+        }
+        drag.el = held;
+      }
     }
 
     function renderMarks() {
@@ -74301,7 +74315,11 @@ window.Board = (function () {
     }
 
     function onPointerCancel(ev) {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
+      if (drag && ev.pointerId === drag.pointerId) cancelDrag();
+    }
+
+    function cancelDrag() {
+      if (!drag) return;
       drag.el.classList.remove("dragging");
       place(drag.el, drag.from);
       drag = null;
@@ -74347,14 +74365,14 @@ window.Board = (function () {
         });
         promoLayer.appendChild(btn);
       });
-
-      promoLayer.addEventListener("pointerdown", function cancel(ev) {
-        if (ev.target.closest(".promo-choice")) return;
-        promoLayer.hidden = true;
-        promoLayer.removeEventListener("pointerdown", cancel);
-        renderMarks();
-      });
     }
+
+    // tocar fuera de las cuatro piezas cancela la coronación
+    promoLayer.addEventListener("pointerdown", function (ev) {
+      if (ev.target.closest(".promo-choice")) return;
+      promoLayer.hidden = true;
+      renderMarks();
+    });
 
     function pieceName(kind) {
       return { Q: "Dama", R: "Torre", B: "Alfil", N: "Caballo" }[kind];
@@ -74443,7 +74461,11 @@ window.Board = (function () {
       setInteractive: function (on) {
         state.interactive = !!on;
         root.classList.toggle("board-locked", !on);
-        if (!on) deselect();
+        if (on) return;
+        // nada a medias sobrevive al bloqueo: podría acabar en el puzzle siguiente
+        cancelDrag();
+        promoLayer.hidden = true;
+        deselect();
       },
 
       setOrientation: function (color) {
@@ -74607,7 +74629,9 @@ window.PuzzlePlayer = (function () {
       var map = {};
       var moves = game.moves({ verbose: true });
       for (var i = 0; i < moves.length; i++) {
-        (map[moves[i].from] = map[moves[i].from] || []).push(moves[i].to);
+        var tos = map[moves[i].from] = map[moves[i].from] || [];
+        // coronar son cuatro jugadas a la misma casilla: se marca una vez
+        if (tos.indexOf(moves[i].to) === -1) tos.push(moves[i].to);
       }
       return map;
     }
@@ -75214,7 +75238,8 @@ window.Modes = (function () {
         return { over: state.lives <= 0 };
       },
 
-      timeUp: function () { return { over: true }; },
+      /** Se ha salido a medias: vale como partida terminada si se jugó algo. */
+      abandon: function () { if (played.length) this.finish(); },
 
       hud: function () {
         return [
@@ -75840,6 +75865,7 @@ window.Play = (function () {
   var puzzleClock = null;
   var puzzleSecondsLeft = 0;
   var over = false;
+  var counted = false;     // ¿se ha anotado ya el resultado del puzzle en curso?
   var pending = null;      // temporizador del salto al siguiente puzzle
   var planFor = null;      // aperturas: línea ya terminada cuyo plan se dibuja con flechas
   var lastOutcome = {};    // lo que devolvió el modo al acabar el último puzzle
@@ -75948,6 +75974,7 @@ window.Play = (function () {
   }
 
   function stop() {
+    if (mode && !over) leave();
     document.removeEventListener("keydown", onKey);
     if (player) player.stop();
     if (clock) { window.clearInterval(clock); clock = null; }
@@ -75957,6 +75984,15 @@ window.Play = (function () {
     player = null;
     board = null;
     mode = null;
+  }
+
+  /** Salir a medias no borra lo hecho: el puzzle ya fallado cuenta, y la
+   *  partida de supervivencia o contrarreloj se guarda como terminada. */
+  function leave() {
+    if (player.failedHere && !counted && (mode.affectsRating || mode.abandon)) {
+      mode.result({ puzzle: player.puzzle, clean: false, failed: true });
+    }
+    if (mode.abandon) mode.abandon();
   }
 
   // --- ciclo de puzzles --------------------------------------------------
@@ -75974,6 +76010,7 @@ window.Play = (function () {
 
   function onPuzzleLoad(puzzle, color) {
     planFor = null;
+    counted = false;
     lastOutcome = {};
     stopHints();
     hintPly = -1;
@@ -76056,6 +76093,7 @@ window.Play = (function () {
       if (res.mate) window.Sound.win(); else window.Sound.right();
     }
     stopHints();
+    counted = true;
     var outcome = mode.result(res) || {};
     lastOutcome = outcome;
     renderHud();
@@ -76083,6 +76121,7 @@ window.Play = (function () {
   /** Tras enseñar la solución: cuenta el fallo y sigue. */
   function onRevealed(puzzle) {
     stopPuzzleClock();
+    counted = true;
     var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true }) || {};
     lastOutcome = outcome;
     renderHud();
@@ -76322,7 +76361,8 @@ window.Play = (function () {
     board.setInteractive(false);
 
     if (window.Store.settings.sound) {
-      if (summary.record) window.Sound.win(); else window.Sound.lose();
+      // sin vidas en juego (aperturas) llegar al final es haber terminado, no perder
+      if (summary.record || !mode.lives) window.Sound.win(); else window.Sound.lose();
     }
     window.Store.save();
 
@@ -76774,7 +76814,7 @@ window.App = (function () {
         ? '<button class="mode-card mode-weak" data-nav="#/tema/debil">' +
           '<span class="mode-icon" aria-hidden="true">🎯</span>' +
           '<span class="mode-text"><b>Donde flojeas</b>' +
-          "<small>Los " + weak.length + " motivos en los que menos aciertas</small></span></button>"
+          "<small>Los motivos en los que menos aciertas</small></span></button>"
         : '<div class="mode-card mode-weak locked" aria-disabled="true">' +
           '<span class="mode-icon" aria-hidden="true">🎯</span>' +
           '<span class="mode-text"><b>Donde flojeas</b>' +
@@ -76930,6 +76970,7 @@ window.App = (function () {
     }
 
     var fallos = run.filter(function (e) { return !e.ok; }).length;
+    if (!fallos) runFilter = "todos";   // si no, la lista saldría vacía y sin botón para quitarlo
     var visibles = runFilter === "fallos"
       ? run.filter(function (e) { return !e.ok; })
       : run;
@@ -77146,6 +77187,13 @@ window.App = (function () {
 
   // --- ajustes -----------------------------------------------------------
 
+  /** Repinta Ajustes tras elegir algo, sin perder por dónde se iba. */
+  function repaintSettings() {
+    var y = root.scrollTop;
+    settings();
+    root.scrollTop = y;
+  }
+
   function settings() {
     var s = window.Store.settings;
     var pieceSet = window.PIECE_SETS[s.pieces] || window.PIECE_SETS.cburnett;
@@ -77205,7 +77253,6 @@ window.App = (function () {
     on("[data-toggle]", function (e) {
       var key = e.currentTarget.getAttribute("data-toggle");
       window.Store.setSetting(key, !window.Store.settings[key]);
-      if (key === "sound") window.Sound.setEnabled(window.Store.settings[key]);
       e.currentTarget.classList.toggle("on", window.Store.settings[key]);
       e.currentTarget.setAttribute("aria-checked", String(window.Store.settings[key]));
     });
@@ -77213,12 +77260,12 @@ window.App = (function () {
     on("[data-board-pick]", function (e) {
       window.Store.setSetting("board", e.currentTarget.getAttribute("data-board-pick"));
       applyAppearance();
-      settings();
+      repaintSettings();
     });
 
     on("[data-pieces]", function (e) {
       window.Store.setSetting("pieces", e.currentTarget.getAttribute("data-pieces"));
-      settings();
+      repaintSettings();
     });
 
     on("[data-adj]", function (e) {
@@ -77236,7 +77283,8 @@ window.App = (function () {
       a.href = url;
       a.download = "tactica-progreso-" + window.Store.todayKey() + ".json";
       a.click();
-      URL.revokeObjectURL(url);
+      // no al momento: Safari aún puede estar leyéndolo
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     });
 
     on('[data-act="import"]', function () {
@@ -77355,7 +77403,6 @@ window.App = (function () {
       else if (query.addListener) query.addListener(onChange);   // Safari antiguo
     }
 
-    window.Sound.setEnabled(window.Store.settings.sound);
     document.addEventListener("pointerdown", function once() {
       window.Sound.unlock();
       document.removeEventListener("pointerdown", once);
@@ -77379,7 +77426,7 @@ document.addEventListener("DOMContentLoaded", window.App.boot);
  * Versión mostrada en Ajustes. La rellena tools/publicar.sh: sube el último
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
-window.APP_VERSION = "1.1.26";
-window.APP_COMMIT = "f10181a";
+window.APP_VERSION = "1.1.28";
+window.APP_COMMIT = "c715711";
 
 </script>

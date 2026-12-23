@@ -20,6 +20,8 @@ window.Play = (function () {
   var lastOutcome = {};    // lo que devolvió el modo al acabar el último puzzle
   var hintTimers = [];     // pistas que llegan solas si el jugador se atasca
   var hintLevel = 0;       // 0 sin pista, 1 parpadea la pieza, 2 también el destino
+  var why = null;          // última jugada equivocada: { task, before, uci, res } para explicarla
+  var showing = null;      // temporizadores de la refutación que se está enseñando
   var hintPly = -1;        // jugada para la que ya corre la cuenta de las pistas
 
   var TEMPLATE =
@@ -99,6 +101,7 @@ window.Play = (function () {
       onTurn: onTurn,
       onProgress: function () {
         stopHints();   // jugada hecha: la pista se quita ya, sin esperar a la respuesta
+        if (why) { forgetWhy(); renderActions("playing"); }
         if (!mode.guided) setStatus("¡Bien! Sigue.", "good");
       }
     });
@@ -117,7 +120,14 @@ window.Play = (function () {
   }
 
   function onKey(ev) {
-    if (!player) return;
+    if (!player || window.Analysis.active) return;
+    if (ev.key === "Enter" || ev.key === " ") {
+      // el botón principal, salvo que el foco ya esté en uno
+      var main = !els.gameover.hidden ? null : els.actions.querySelector(".btn.primary");
+      if (main && ev.target.tagName !== "BUTTON") { main.click(); ev.preventDefault(); }
+      return;
+    }
+    if (showing) return;
     if (ev.key === "ArrowLeft") { player.back(); ev.preventDefault(); }
     if (ev.key === "ArrowRight") { player.forward(); ev.preventDefault(); }
   }
@@ -126,6 +136,7 @@ window.Play = (function () {
     if (mode && !over) leave();
     document.removeEventListener("keydown", onKey);
     if (player) player.stop();
+    forgetWhy();
     if (clock) { window.clearInterval(clock); clock = null; }
     stopPuzzleClock();
     stopHints();
@@ -138,7 +149,7 @@ window.Play = (function () {
   /** Salir a medias no borra lo hecho: el puzzle ya fallado cuenta, y la
    *  partida de supervivencia o contrarreloj se guarda como terminada. */
   function leave() {
-    if (player.failedHere && !counted && (mode.affectsRating || mode.abandon)) {
+    if (player.failedHere && !counted && (mode.affectsRating || mode.abandon || mode.countsOnLeave)) {
       mode.result({ puzzle: player.puzzle, clean: false, failed: true });
     }
     if (mode.abandon) mode.abandon();
@@ -160,6 +171,7 @@ window.Play = (function () {
   function onPuzzleLoad(puzzle, color) {
     planFor = null;
     counted = false;
+    forgetWhy();
     lastOutcome = {};
     stopHints();
     hintPly = -1;
@@ -185,7 +197,7 @@ window.Play = (function () {
     }
     var uci = player.puzzle.moves[ply];
     board.setGuide([uci.slice(0, 2), uci.slice(2, 4)]);
-    setStatus("Te toca: " + player.puzzle.line.moves[ply],
+    setStatus("Te toca: " + window.Notation.san(player.puzzle.line.moves[ply]),
       "turn " + (player.puzzle.playerFirst ? "w" : "b"));
   }
 
@@ -226,14 +238,94 @@ window.Play = (function () {
     else window.Sound.move();
   }
 
-  function onWrong() {
+  function onWrong(uci, before) {
     if (window.Store.settings.sound) window.Sound.wrong();
     if (mode.allowRetry) {
       setStatus("No es esa. Prueba otra vez.", "bad");
+      // en las aperturas la jugada puede ser buena, solo que no es la del repertorio
+      if (!player.puzzle.line && window.Engine.available) {
+        prepareWhy(uci, before);
+        renderActions("playing");
+      }
       return;
     }
     setStatus("Fallo. Podrás repasarlo al terminar.", "bad");
     player.fail();
+  }
+
+  // --- por qué no era esa --------------------------------------------------
+
+  /** Se calcula nada más fallar: cuando se pulse el botón ya estará listo. */
+  function prepareWhy(uci, before) {
+    forgetWhy();
+    var game = new window.Chess(before);
+    window.Explain.uciMove(game, uci);
+    var mine = why = { before: before, uci: uci, over: game.game_over() };
+    if (mine.over) return;
+    mine.task = window.Engine.analyse(game.fen(), { depth: 17, movetime: 1200 });
+    mine.task.promise.then(function (res) {
+      mine.done = true;
+      mine.res = res;
+      if (mine.wanted && mine === why) showWhy();
+    });
+  }
+
+  function forgetWhy() {
+    if (why && why.task) why.task.cancel();
+    if (showing) showing.forEach(window.clearTimeout);
+    why = null;
+    showing = null;
+  }
+
+  /** Enseña en el tablero la respuesta que castiga la jugada equivocada. No
+   *  destapa la solución: solo por qué lo que se ha intentado no vale. */
+  function showWhy() {
+    if (!why || showing) return;
+    if (!why.done && !why.over) { why.wanted = true; setStatus("Pensando…", ""); return; }
+    var told = why.over ? { text: "Es tablas: el rival se queda sin jugadas.", moves: [] }
+      : why.res && why.res.lines.length ? window.Explain.why(why.before, why.uci, why.res.lines[0]) : null;
+    if (!told) { setStatus("No se ha podido analizar esa jugada.", "meh"); return; }
+
+    stopHints();
+    showing = [];
+    player.suspend(true);
+    board.setArrows(null);
+    setOff(els.back, true);
+    setOff(els.fwd, true);
+    var game = new window.Chess(why.before);
+    var first = window.Explain.uciMove(new window.Chess(why.before), why.uci);
+    board.setPosition(why.before, {});
+    setStatus(window.Explain.numbered(why.before, first.san) + " no funciona", "bad");
+    els.info.innerHTML = '<p class="why-text">' + told.text + "</p>";
+    [why.uci].concat(told.moves).forEach(function (uci, i) {
+      showing.push(window.setTimeout(function () {
+        var m = window.Explain.uciMove(game, uci);
+        if (!m) return;
+        board.setPosition(game.fen(), { animate: [m.from, m.to], lastMove: [m.from, m.to] });
+        if (m.captured) window.Sound.capture(); else window.Sound.move();
+      }, 350 + i * 850));
+    });
+    els.actions.innerHTML = '<button class="btn primary wide">Volver al puzzle</button>';
+    els.actions.firstChild.addEventListener("click", function () {
+      showing.forEach(window.clearTimeout);
+      showing = null;
+      els.info.innerHTML = "";
+      player.suspend(false);
+      renderMoves(player.line, player.viewIndex);
+      setStatus("Prueba otra vez.", "turn " + board.orientation);
+      renderActions("playing");
+    });
+  }
+
+  /** Abre el análisis encima: al cerrarlo, la sesión sigue donde estaba. */
+  function openAnalysis() {
+    var line = player.line;
+    window.Analysis.start(null, {
+      title: "Análisis", sub: "Puzzle " + (player.puzzle.rating || ""), fen: line[0].fen,
+      moves: line.slice(1).map(function (n) { return n.uci; }),
+      at: player.puzzle.playerFirst ? 0 : 1, orientation: board.orientation,
+      onExit: window.Analysis.close
+    }, true);
   }
 
   function onSolved(res) {
@@ -242,6 +334,7 @@ window.Play = (function () {
       if (res.mate) window.Sound.win(); else window.Sound.right();
     }
     stopHints();
+    forgetWhy();
     counted = true;
     var outcome = mode.result(res) || {};
     lastOutcome = outcome;
@@ -308,12 +401,12 @@ window.Play = (function () {
       else if (i === 1) html += '<span class="mv-num">' + number + "…</span>";
 
       html += '<button class="mv' + (i === viewAt ? " on" : "") + '" ' +
-        'data-ply="' + i + '">' + line[i].san + "</button>";
+        'data-ply="' + i + '">' + window.Notation.san(line[i].san) + "</button>";
     }
 
     // vacío mientras no hay jugadas: son 400 ms y un texto ahí solo parpadea
     els.moves.innerHTML = html;
-    if (mode.noteAt) els.info.textContent = mode.noteAt(player.puzzle, viewAt - 1);
+    if (mode.noteAt) els.info.textContent = window.Notation.text(mode.noteAt(player.puzzle, viewAt - 1));
     if (mode.guided) board.setGuide(null);
     showPlan(viewAt === line.length - 1);
     showHint();
@@ -399,12 +492,18 @@ window.Play = (function () {
         html += '<span class="hint-note">' + mode.playingNote + "</span>";
       } else if (mode.allowHint) {
         html += '<button class="btn ghost" data-act="hint">Pista</button>';
-        html += '<button class="btn ghost" data-act="solution">Ver solución</button>';
+        if (why) html += '<button class="btn ghost why" data-act="why">¿Por qué no?</button>';
+        html += '<button class="btn ghost" data-act="solution">' + (why ? "Solución" : "Ver solución") + "</button>";
       } else {
         html += '<span class="hint-note">Sin ayudas en este modo</span>';
       }
     } else if (phase === "solved") {
-      html += '<button class="btn primary wide" data-act="next">' +
+      if (window.Engine.available && !lastOutcome.nextLabel) {
+        html += puzzle.line
+          ? '<button class="btn ghost" data-act="playon">Jugar desde aquí</button>'
+          : '<button class="btn ghost" data-act="analyse">Analizar</button>';
+      }
+      html += '<button class="btn primary" data-act="next">' +
         (lastOutcome.nextLabel || "Siguiente") + "</button>";
     }
     els.actions.innerHTML = html;
@@ -423,7 +522,10 @@ window.Play = (function () {
       btn.addEventListener("click", function () {
         var act = btn.getAttribute("data-act");
         if (act === "hint") { player.hint(); setStatus("Mueve esa pieza.", "meh"); }
-        if (act === "solution") { player.reveal(); }
+        if (act === "why") { showWhy(); }
+        if (act === "analyse") { openAnalysis(); }
+        if (act === "playon") { window.Games.setupFrom(window.Games.fromLine(player.puzzle)); }
+        if (act === "solution") { forgetWhy(); player.reveal(); }
         if (act === "next") { nextPuzzle(); }
       });
     });
@@ -438,8 +540,13 @@ window.Play = (function () {
       els.info.innerHTML =
         '<div class="chips"><span class="chip">' + puzzle.line.name + "</span>" +
         '<span class="chip muted">' + puzzle.opening.name + "</span></div>" +
-        (plan ? '<p class="line-plan">' + plan + "</p>" : "") +
+        (plan ? '<p class="line-plan">' + window.Notation.text(plan) + "</p>" : "") +
         arrowLegend(window.Openings.planArrows(puzzle.line));
+      return;
+    }
+    if (puzzle.from) {
+      els.info.innerHTML = '<div class="chips"><span class="chip">' +
+        window.App.ui.esc(puzzle.from) + "</span></div>";
       return;
     }
     var interesting = window.THEMES.ranked(puzzle.themes).slice(0, 3);

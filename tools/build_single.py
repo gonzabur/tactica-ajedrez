@@ -13,6 +13,7 @@ servida desde una carpeta (index.html).
 """
 
 import base64
+import json
 import os
 import re
 
@@ -46,6 +47,12 @@ def collect():
     scripts = []
     for src in re.findall(r'<script src="([^"]+)"></script>', html):
         scripts.append((src, guard(read(*src.split("/")), src)))
+    # el motor es un Worker con su .wasm: en un fichero suelto no hay de dónde
+    # leerlos, así que van incrustados (ver makeWorker en js/engine.js)
+    with open(os.path.join(HERE, "vendor", "stockfish", "stockfish.wasm"), "rb") as fh:
+        wasm = base64.b64encode(fh.read()).decode("ascii")
+    engine = json.dumps({"js": read("vendor", "stockfish", "stockfish.wasm.js"), "wasm": wasm})
+    scripts.append(("motor incrustado", guard("window.ENGINE_INLINE = " + engine + ";", "stockfish")))
     return css, scripts
 
 

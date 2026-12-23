@@ -427,7 +427,116 @@ window.Modes = (function () {
     };
   }
 
+  // --- Sesión de hoy ----------------------------------------------------
+
+  var DAILY = 15;   // puzzles de la sesión
+
+  /** Con qué se llenan los que quedan: primero lo que ya fallaste y hoy toca,
+   *  luego motivos flojos y el resto a tu nivel. */
+  function dailyPlan(left) {
+    var due = Math.min(window.Mistakes.due().length, Math.min(6, left));
+    var weak = weakPool().length ? Math.min(3, left - due) : 0;
+    return { due: due, weak: weak, rated: left - due - weak };
+  }
+
+  /** Lo hecho hoy: { done, goal, rounds }. */
+  function dailyState() {
+    var d = window.Store.state.daily;
+    if (d.day !== window.Store.todayKey()) {
+      d = window.Store.state.daily = { day: window.Store.todayKey(), done: 0, ok: 0, rounds: 0 };
+    }
+    return { done: d.done, ok: d.ok, goal: DAILY, rounds: d.rounds };
+  }
+
+  /**
+   * Una sesión corta que mezcla las tres cosas que hacen mejorar. Se puede
+   * dejar a medias y seguir más tarde: cuenta los puzzles hechos hoy.
+   */
+  function daily() {
+    if (dailyState().done >= DAILY) {   // ya terminada: otra vuelta, sin perder la de hoy
+      window.Store.state.daily.done = 0;
+      window.Store.state.daily.ok = 0;
+    }
+    var d = window.Store.state.daily;
+    var exclude = exclusions();
+    var plan = dailyPlan(DAILY - d.done);
+    var due = window.Mistakes.due().slice(0, plan.due);
+    var weak = shuffled(weakPool());
+    var queue = shuffled([].concat(
+      due.map(function (c) { return { kind: "due", card: c }; }),
+      weak.slice(0, plan.weak).map(function (t) { return { kind: "weak", theme: t }; })));
+    var rest = DAILY - d.done - queue.length;
+    // se empieza por uno a tu nivel y se van intercalando
+    for (var i = 0; i < rest; i++) queue.splice(Math.min(i * 2, queue.length), 0, { kind: "rated" });
+    var playing = false, item = null, start = window.Store.state.rating;
+    var KIND = { due: "Un error tuyo", weak: "Motivo flojo", rated: "A tu nivel" };
+
+    return {
+      id: "daily", title: "Sesión de hoy", subtitle: "",
+      allowRetry: true, allowHint: true, autoNext: false,
+      lives: 0, timed: 0, affectsRating: true,
+
+      next: function () {
+        item = queue.shift() || null;
+        if (!item) return null;
+        var puzzle = item.kind === "due" ? window.Mistakes.toPuzzle(item.card) : null;
+        if (!puzzle) {
+          puzzle = window.Data.pick({
+            rating: window.Rating.targetFor(window.Store.state.rating), span: 90,
+            theme: item.theme, exclude: exclude
+          });
+          if (item.kind === "due") item = { kind: "rated" };
+        }
+        if (puzzle && puzzle.index >= 0) exclude[puzzle.index] = 1;
+        playing = !!puzzle;
+        return puzzle;
+      },
+
+      result: function (res) {
+        d.done++;
+        playing = false;
+        if (res.clean) d.ok++;
+        if (d.done >= DAILY) d.rounds++;
+        var out = { over: false };
+        if (item.kind === "due") {
+          out.text = (res.clean ? "¡Esta vez sí! " : "") + window.Mistakes.grade(item.card.id, res.clean);
+        } else {
+          var st = window.Store.state;
+          var up = window.Rating.update(st.rating, res.puzzle.rating, res.clean ? 1 : 0, st.solvedCount);
+          window.Store.setRating(up.rating);
+          st.solvedCount++;
+          window.Store.record(res.puzzle, res.clean);
+          out.delta = up.delta;
+        }
+        window.Store.save();
+        return out;
+      },
+
+      hud: function () {
+        return [
+          { label: "Hoy", value: (d.done + (playing ? 1 : 0)) + " de " + DAILY },
+          { label: "Ahora", value: item ? KIND[item.kind] : "—" },
+          { label: "Tu rating", value: String(window.Store.state.rating),
+            trend: window.Store.state.rating - start }
+        ];
+      },
+
+      finish: function () {
+        return {
+          headline: "Sesión de hoy, hecha",
+          score: d.ok,
+          rows: [["A la primera", d.ok + " de " + DAILY],
+                 ["Rating", window.Store.state.rating + " (" + (window.Store.state.rating >= start ? "+" : "−") +
+                   Math.abs(window.Store.state.rating - start) + ")"],
+                 ["Días seguidos", window.Store.streak()],
+                 ["Errores en el mazo", window.Mistakes.count]]
+        };
+      }
+    };
+  }
+
   return {
+    daily: daily, dailyState: dailyState, dailyPlan: dailyPlan,
     rated: rated, theme: theme, survival: survival, rush: rush,
     review: review, levels: LEVELS, randomId: RANDOM_ID, motifPool: motifPool,
     weakId: WEAK_ID, weakPool: weakPool

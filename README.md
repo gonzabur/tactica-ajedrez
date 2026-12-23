@@ -2,22 +2,28 @@
 
 **▶ https://gonzabur.github.io/tactica-ajedrez/**
 
-Aplicación web de ajedrez con dos secciones: **Táctica** (puzzles) y
-**Aperturas** (un repertorio que se aprende y se repasa). Sin límite diario, sin
-cuentas y sin conexión. Pensada primero para el iPhone: se toca para mover, se
+Aplicación web de ajedrez con tres secciones: **Táctica** (puzzles),
+**Aperturas** (un repertorio que se aprende y se repasa) y **Partidas** (contra
+la máquina o las tuyas, con informe). Sin límite diario, sin cuentas y sin
+conexión. Pensada primero para el iPhone: se toca para mover, se
 instala en la pantalla de inicio y funciona en el metro.
 
 **68.782 puzzles** incluidos en el propio proyecto, de rating 500 a 2900,
 sacados de la base de datos abierta de Lichess, y **11 aperturas con 54 líneas**
 explicadas jugada a jugada.
 
-El título de la pantalla de inicio es un desplegable: desde ahí se cambia entre
-las dos secciones.
+El hilo que lo une todo: **cada error se explica y vuelve**. Un motor (Stockfish,
+dentro del navegador) dice por qué una jugada no vale, y lo que se falla, en un
+puzzle o en una partida, entra en un mazo que se repasa hasta que sale solo.
+
+Las secciones se cambian en la barra de abajo (a la izquierda en el ordenador).
 
 ## Táctica: modos
 
 | Modo | Qué es |
 |---|---|
+| **Sesión de hoy** | 15 puzzles que mezclan errores tuyos que hoy toca repasar, motivos flojos y puzzles a tu nivel. Se puede dejar a medias y seguir luego. |
+| **Tus errores** | Todo puzzle fallado en cualquier modo, y los errores de tus partidas que guardes. Vuelven a los 1, 3, 7, 16 y 35 días; tras cinco aciertos seguidos se dan por superados. |
 | **Supervivencia** | Empieza fácil y sube de dificultad con cada acierto. Tres fallos y se acaba. Guarda récord. |
 | **Contrarreloj** | Lo mismo con reloj de 3 o 5 minutos, y 30 segundos como mucho por puzzle: si se agotan, cuenta como fallo. |
 | **Clasificado** | Puzzles ajustados a tu rating, que sube o baja según aciertes. Es el que mide tu nivel. |
@@ -31,6 +37,30 @@ Al terminar una partida de Supervivencia o Contrarreloj se muestra el puesto que
 ocupa entre **tus** partidas de hoy, de la semana y de siempre, la racha más
 larga, el puzzle más difícil resuelto y el tiempo medio por problema. El ranking
 es personal: no hay servidor contra el que compararse.
+
+Al equivocarse, en los modos que dejan reintentar aparece **«¿Por qué no?»**: el
+tablero reproduce la respuesta del rival y una frase dice qué se pierde («Tras
+24…Dxf3 pierdes una torre»), sin destapar la solución. Con el puzzle resuelto,
+**Analizar** abre el tablero de análisis encima, sin perder la sesión.
+
+## Partidas
+
+- **Contra la máquina.** Ocho niveles, desde quien se deja piezas hasta el motor
+  sin freno. Se puede empezar desde cualquier línea de aperturas (también con
+  «Jugar desde aquí» al terminar de repasarla) o desde una posición del análisis.
+  Con el **Entrenador** activado, un error grave se avisa antes de que conteste el
+  rival, con la explicación y la opción de rectificar.
+- **Analizar mis partidas.** Trae las últimas de Chess.com o Lichess con solo el
+  nombre de usuario (sus API públicas; es lo único de la app que necesita
+  conexión), o se pega un PGN, también con las jugadas en castellano, o un FEN.
+- **Informe.** Gráfica de la partida, precisión de cada bando y, en cada error,
+  qué se perdía y qué era mejor. «Practicar estos errores» los convierte en
+  puzzles del mazo; si varias jugadas eran igual de buenas, valen todas.
+- **Tablero de análisis.** Mover libremente con las tres mejores líneas al lado.
+
+La precisión y el corte entre imprecisión, error y error grave usan las curvas
+públicas de Lichess, pero el cálculo es más corto que el suyo: los números se
+parecen, no coinciden.
 
 ## Aperturas
 
@@ -81,6 +111,13 @@ de aperturas de Lichess y, con un Stockfish local, que ninguna jugada propia
 empeora la posición.
 
 ## Común a toda la app
+
+Las jugadas se escriben en notación española (Cf3, Dxd5); en Ajustes se puede
+volver a la inglesa. Por dentro todo va en inglés: solo `js/notation.js` traduce,
+al pintar.
+
+En el ordenador (900 píxeles de ancho o más) el tablero ocupa todo el alto y lo
+demás va a su lado. Intro o espacio pulsan el botón principal.
 
 El botón redondo a la izquierda de la rueda de Ajustes cambia entre modo claro
 y oscuro (hasta pulsarlo por primera vez, la app sigue al sistema). En **Ajustes**
@@ -149,7 +186,14 @@ js/
   puzzle.js              resolución de un puzzle y respuestas del rival
   modes.js               reglas de cada modo de juego
   openings.js            aperturas: repertorio, aprender guiado y repaso espaciado
-  play.js                pantalla de juego
+  play.js                pantalla de juego de los puzzles, y el «¿Por qué no?»
+  mistakes.js            mazo de errores con repetición espaciada
+  engine.js              el motor: cola de análisis, notas y niveles del rival
+  explain.js             convierte una línea del motor en «pierdes una torre»
+  notation.js            jugadas en castellano al pintar, y PGN en castellano al leer
+  table.js               tablero con su línea de jugadas (partidas y análisis)
+  analysis.js            tablero de análisis e informe de partida
+  games.js               partidas contra la máquina, importar y juzgar
   app.js                 navegación y pantallas de inicio, temas y progreso
   themes.js              nombres y explicaciones de los temas, en castellano
   storage.js             progreso guardado en el dispositivo
@@ -160,6 +204,7 @@ js/
 data/puzzles.js          generado — el banco de puzzles
 data/openings.js         el repertorio de aperturas, escrito a mano
 vendor/chess.js          reglas del ajedrez (chess.js 0.12.1, BSD)
+vendor/stockfish/        Stockfish 10 en WebAssembly (GPLv3); se carga al hacer falta
 sw.js                    caché para funcionar sin conexión
 tests.html               comprobaciones de la lógica (Elo, escalada, ranking…); se abre en el navegador
 tools/                   scripts para regenerar los datos, comprobarlos y publicar
@@ -196,6 +241,9 @@ que acordarse si se sube a mano.
 
 - Puzzles: [base de datos abierta de Lichess](https://database.lichess.org/#puzzles) (CC0).
 - Reglas del ajedrez: [chess.js](https://github.com/jhlywa/chess.js) 0.12.1 (BSD).
+- Motor: [Stockfish](https://stockfishchess.org/) 10, compilado para navegador en
+  [stockfish.js 10.0.2](https://github.com/niklasf/stockfish.js) (GPLv3, licencia en
+  `vendor/stockfish/Copying.txt`). Los ficheros están sin modificar.
 - Aperturas: líneas y explicaciones propias; los nombres de las variantes se
   contrastan con la [base de aperturas de Lichess](https://github.com/lichess-org/chess-openings) (CC0).
 - Juegos de piezas, todos tomados del

@@ -79,6 +79,7 @@ window.PuzzlePlayer = (function () {
       line.push({
         fen: game.fen(),
         san: move.san,
+        uci: uciOf(move),
         from: move.from,
         to: move.to,
         checkSq: checkSquare(),
@@ -204,13 +205,17 @@ window.PuzzlePlayer = (function () {
       var played = uciOf(move);
       // Lichess acepta cualquier mate como solución válida aunque no sea la línea
       var isMate = game.in_checkmate();
-      var correct = played === expected || isMate;
+      // en los errores de partidas propias puede haber más de una jugada buena
+      var alsoGood = !!puzzle.accept && ply === puzzle.moves.length - 1 &&
+        puzzle.accept.indexOf(played) !== -1;
+      var correct = played === expected || isMate || alsoGood;
 
       if (!correct) {
         failedHere = true;
         // se bloquea YA: el tablero está a medio camino de una animación de
         // regreso durante los próximos ~830ms y no debe admitir otro toque
         lockBoard();
+        var beforeFen = line[line.length - 1].fen;
         var wrongFen = game.fen();     // la posición tal cual queda el intento
         game.undo();                   // el motor vuelve a la posición correcta
         var back = line[viewAt];       // a dónde hay que volver visualmente
@@ -236,7 +241,7 @@ window.PuzzlePlayer = (function () {
             mate: back.mate
           });
           handOverToPlayer();
-          if (handlers.onWrong) handlers.onWrong(move, puzzle);
+          if (handlers.onWrong) handlers.onWrong(played, beforeFen);
         }, WRONG_MOVE_PAUSE);
         return;
       }
@@ -330,6 +335,14 @@ window.PuzzlePlayer = (function () {
       }, 480);
     }
 
+    /** Cede el tablero para enseñar algo ajeno al puzzle (la refutación de una
+     *  jugada mala); al volver, todo queda como estaba. */
+    function suspend(on) {
+      if (on) { lockBoard(); return; }
+      renderAt(viewAt);
+      if (!finished) handOverToPlayer();
+    }
+
     /** Vuelve a la posición de partida del puzzle actual. */
     function restart() {
       if (puzzle) load(puzzle);
@@ -350,6 +363,7 @@ window.PuzzlePlayer = (function () {
       get atLive() { return viewAt === line.length - 1; },
       get startInfo() { return startInfo; },
       restart: restart,
+      suspend: suspend,
       stop: function () { clearTimers(); lockBoard(); finished = true; },
       get puzzle() { return puzzle; },
       get solved() { return finished; },

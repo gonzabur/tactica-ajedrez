@@ -19,6 +19,12 @@
 <script src="data/puzzles.js"></script>
 <script src="js/themes.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/notation.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/explain.js"></script>
+<script src="js/mistakes.js"></script>
+<script src="js/table.js"></script>
+<script src="js/games.js"></script>
 <script src="js/rating.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/data.js"></script>
@@ -398,6 +404,97 @@
     b.setInteractive(false);
     assert("Tablero: al bloquearlo se cierra el menú de coronación", abierto && promo.hidden);
     host.remove();
+  })();
+
+  // --- notación ---------------------------------------------------------------
+  (function () {
+    var N = window.Notation, saved = window.Store.exportJson();
+    try {
+      window.Store.settings.spanish = true;
+      assert("Notación: se traduce la jugada", N.san("Rxe8=Q+") === "Txe8=D+" && N.san("O-O") === "O-O" && N.san("Kf1") === "Rf1");
+      assert("Notación: en un texto solo cambian las jugadas",
+        N.text("Bien: 4…Nxc6 y Qe2. Rey a salvo, Re1.") === "Bien: 4…Cxc6 y De2. Rey a salvo, Te1.", N.text("4…Nxc6 y Qe2"));
+      window.Store.settings.spanish = false;
+      assert("Notación: apagada, no toca nada", N.san("Nf3") === "Nf3" && N.text("Nf3") === "Nf3");
+      var g = window.Games.fromPgn("1.e4 e5 2.Cf3 Cc6 3.Ab5 a6 4.Axc6 dxc6 5.O-O", {});
+      assert("PGN: se entiende en castellano", g.moves.split(" ").length === 9 && /f1b5/.test(g.moves), g.moves);
+      g = window.Games.fromPgn('[White "Ana"]\n[Black "Luis"]\n[Result "0-1"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:02:59]} 2. Nf3 $1 (2. f4 exf4) 2... Nc6 0-1', {});
+      assert("PGN: relojes, variantes y cabeceras de chess.com y Lichess",
+        g.moves === "e2e4 e7e5 g1f3 b8c6" && g.w === "Ana" && g.res === "0-1", g.moves);
+      var threw = false;
+      try { window.Games.fromPgn("hola qué tal", {}); } catch (e) { threw = true; }
+      assert("PGN: lo que no es una partida se rechaza", threw);
+    } finally { window.Store.importJson(saved); }
+  })();
+
+  // --- explicación de los errores ------------------------------------------------
+  (function () {
+    var why = window.Explain.why;
+    var line = function (cp, mate, pv) { return { cp: cp, mate: mate, pv: pv.split(" ") }; };
+    var r = why("rnbqkbnr/ppppppp1/8/7p/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "d1h5", line(800, null, "h8h5 g1f3 h5h8"));
+    assert("Explica: dama por peón", /pierdes la dama a cambio de un peón/.test(r.text) && r.moves.length === 1, r.text);
+    r = why("rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2", "g2g4", line(null, 1, "d8h4"));
+    assert("Explica: permite mate", /^Permite mate:/.test(r.text) && r.moves.length === 1, r.text);
+    // cambiar caballos no es perder nada
+    r = why("r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3", "c6d4", line(60, null, "f3d4 e5d4 d1d4"));
+    assert("Explica: un cambio igualado no cuenta como pérdida", !/caballo/.test(r.text), r.text);
+  })();
+
+  // --- juicio de una partida --------------------------------------------------------
+  (function () {
+    var sides = [null, "w", "b", "w", "b"];
+    var j = window.Games.judge([0, 0, 600, 600, 600], sides, 0);
+    assert("Informe: el error es de quien lo comete", j.marks[2] === "blunder" && Object.keys(j.marks).length === 1);
+    assert("Informe: la precisión baja solo a ese bando", j.acc[0] > 99 && j.acc[1] < 80, j.acc.join(" / "));
+    j = window.Games.judge([900, 1100, 800, 1000, 900], sides, 0);
+    assert("Informe: con la partida decidida, ceder un poco no es un error", !Object.keys(j.marks).length);
+    assert("Informe: las jugadas dadas (apertura cargada) no se juzgan",
+      !Object.keys(window.Games.judge([0, 0, 600, 600, 600], sides, 2).marks).length);
+  })();
+
+  // --- mazo de errores y sesión de hoy --------------------------------------------------
+  (function () {
+    var saved = window.Store.exportJson(), M = window.Mistakes;
+    window.Data.init();
+    try {
+      window.Store.reset();
+      var p = window.Data.get(1000);
+      window.Store.record(p, false);
+      assert("Errores: un puzzle fallado entra en el mazo, para mañana", M.count === 1 && !M.due().length);
+      window.Store.record(window.Data.get(1001), true);
+      assert("Errores: uno acertado no", M.count === 1);
+      M.find(p.id).due = window.Store.todayKey();
+      assert("Errores: llegado el día, toca", M.due().length === 1);
+      M.grade(p.id, true);
+      assert("Errores: acertar lo aleja", M.find(p.id).box === 1 && !M.due().length);
+      M.grade(p.id, false);
+      assert("Errores: fallar lo devuelve al principio", M.find(p.id).box === 0);
+      for (var i = 0; i < 5; i++) M.grade(p.id, true);
+      assert("Errores: cinco aciertos y se da por superado", M.count === 0 && M.mastered === 1);
+
+      window.Store.record(p, false);
+      M.find(p.id).i = 5;   // como si el banco se hubiera rehecho
+      assert("Errores: si el índice cambia, se encuentra por su id", M.toPuzzle(M.find(p.id)).id === p.id);
+
+      assert("Hoy: el reparto suma siempre lo que queda", [15, 7, 1].every(function (n) {
+        var d = window.Modes.dailyPlan(n);
+        return d.due + d.weak + d.rated === n;
+      }));
+      var mode = window.Modes.daily(), n = 0, q;
+      while ((q = mode.next())) { mode.result({ puzzle: q, clean: n % 3 > 0 }); n++; if (n > 40) break; }
+      assert("Hoy: la sesión acaba a los 15", n === 15 && window.Modes.dailyState().rounds === 1, "n=" + n);
+    } finally { window.Store.importJson(saved); }
+  })();
+
+  // --- tablero con línea ---------------------------------------------------------------
+  (function () {
+    var T = window.Table;
+    var end = function (fen, moves) { return (T.ending(T.build(fen, moves)) || {}).text; };
+    assert("Partida: mate", end(null, ["f2f3", "e7e5", "g2g4", "d8h4"]) === "Jaque mate");
+    assert("Partida: ahogado", /ahogado/.test(end("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", [])));
+    assert("Partida: triple repetición", /repetición/.test(end(null,
+      ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8"])));
+    assert("Partida: en marcha no ha terminado", end(null, ["e2e4"]) === undefined);
   })();
 
   // --- resultado -------------------------------------------------------------

@@ -11,20 +11,29 @@ const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css?v=919066ff",
+  "./css/styles.css?v=da1e3560",
   "./vendor/chess.js",
+  "./vendor/stockfish/stockfish.wasm.js",
+  "./vendor/stockfish/stockfish.wasm",
   "./data/puzzles.js",
   "./data/openings.js",
   "./js/pieces.js",
   "./js/themes.js",
   "./js/storage.js",
+  "./js/notation.js",
+  "./js/engine.js",
+  "./js/explain.js",
   "./js/rating.js",
   "./js/sound.js",
   "./js/data.js",
   "./js/board.js",
   "./js/puzzle.js",
+  "./js/mistakes.js",
   "./js/modes.js",
   "./js/openings.js",
+  "./js/table.js",
+  "./js/analysis.js",
+  "./js/games.js",
   "./js/play.js",
   "./js/app.js",
   "./js/version.js",
@@ -92,10 +101,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // El banco de puzzles (7 MB) casi nunca cambia: se sirve de la caché sin
+  // Lo de fuera (Chess.com, Lichess al importar partidas) no es cosa nuestra:
+  // ni guardarlo ni contestar con una copia vieja.
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // El banco de puzzles (7 MB) y el motor casi nunca cambian: se sirven de la caché sin
   // volver a descargarlo en cada arranque. Cuando cambia, cambia también
   // CACHE_VERSION y el service worker nuevo lo descarga al instalarse.
-  if (new URL(request.url).pathname.endsWith("/data/puzzles.js")) {
+  if (url.pathname.endsWith("/data/puzzles.js") || url.pathname.includes("/vendor/stockfish/")) {
     event.respondWith(caches.match(request).then((hit) => hit || networkFirst(event, request, true)));
     return;
   }

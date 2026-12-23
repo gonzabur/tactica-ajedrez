@@ -345,18 +345,6 @@ html.standalone, html.standalone body { height: 100vh; }
 }
 .link-row span { color: var(--text-faint); font-size: 18px; }
 
-/* --- inicio: selector de sección (Táctica / Aperturas) --------------------
-   Un <select> nativo invisible encima del título: en el iPhone abre el
-   selector del sistema, sin menú propio que mantener. */
-.section-switch { position: relative; flex: 1; min-width: 0; }
-.section-switch h1 span { font-size: .55em; color: var(--text-faint); vertical-align: middle; }
-.section-switch select {
-  position: absolute; inset: 0;
-  width: 100%; opacity: 0;
-  font-size: 16px;              /* menos de 16px y iOS amplía la página al tocar */
-  cursor: pointer;
-}
-
 /* --- aperturas -------------------------------------------------------------- */
 
 .mode-review .mode-icon { color: var(--accent-strong); }
@@ -834,6 +822,7 @@ html.standalone, html.standalone body { height: 100vh; }
 }
 
 .moves {
+  position: relative;             /* offsetLeft de las jugadas se mide desde aquí */
   flex: 1; min-width: 0; height: 36px;
   display: flex; align-items: center; gap: 1px;
   padding: 0 8px;
@@ -846,6 +835,7 @@ html.standalone, html.standalone body { height: 100vh; }
 }
 .moves::-webkit-scrollbar { display: none; }
 
+.mv-pair { display: inline-flex; align-items: center; white-space: nowrap; }
 .mv-num {
   color: var(--text-faint);
   font-size: 12px;
@@ -1313,6 +1303,259 @@ html.standalone, html.standalone body { height: 100vh; }
 }
 .promo-choice:active { background: var(--accent-strong); }
 
+/* ==========================================================================
+   Secciones, sesión de hoy, partidas y análisis
+   ========================================================================== */
+
+/* --- barra de secciones ---------------------------------------------------- */
+
+.screen-home { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; }
+.tabs {
+  position: sticky; bottom: 0; z-index: 10;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  margin: auto calc(var(--pad) * -1) 0;
+  padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+/* margin-top: auto la lleva al fondo; esto deja aire si la lista llega hasta ella */
+.tabs::before { content: ""; position: absolute; bottom: 100%; left: 0; right: 0; height: 18px; pointer-events: none;
+  background: linear-gradient(transparent, var(--bg)); }
+.screen-home > * { flex-shrink: 0; }
+.screen-home > :nth-last-child(2) { margin-bottom: 22px; }
+.tabs button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-height: 48px; padding: 4px 0;
+  border: 0; border-radius: 12px; background: none;
+  font-size: 11px; font-weight: 600; color: var(--text-faint);
+  cursor: pointer;
+}
+.tabs i { position: relative; display: block; height: 28px; font-style: normal; }
+.tabs img, .tabs svg { width: 28px; height: 28px; display: block; }
+.tabs svg { padding: 2px; }
+.tabs img { opacity: .5; }
+.tabs .on { color: var(--accent-strong); }
+.tabs .on img { opacity: 1; }
+.tabs img:nth-of-type(2), [data-ui-theme="light"] .tabs img:nth-of-type(1) { display: none; }
+[data-ui-theme="light"] .tabs img:nth-of-type(2) { display: block; }
+.tabs em {
+  position: absolute; top: -2px; left: 20px;
+  min-width: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--danger); color: #fff;
+  font-size: 10.5px; line-height: 17px; font-style: normal; font-weight: 700; text-align: center;
+}
+
+/* --- sesión de hoy ----------------------------------------------------------- */
+
+.today {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; margin-bottom: 10px; padding: 15px 16px;
+  border: 0; border-radius: var(--radius);
+  background: var(--accent); color: var(--accent-ink);
+  text-align: left; cursor: pointer;
+  transition: transform .1s;
+}
+button.today:active { transform: scale(.985); }
+.today .mode-text b { font-size: 17px; font-weight: 700; }
+.today .mode-text small { color: inherit; opacity: .82; }
+.today-go { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.ring { width: 46px; height: 46px; flex: none; }
+.ring circle { fill: none; stroke: currentColor; stroke-width: 4; opacity: .22; }
+.ring .on { opacity: 1; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+.ring [stroke-dasharray^="0.0"] { display: none; }   /* a cero, la punta redonda dejaría un punto */
+.ring text { fill: currentColor; font-size: 15px; font-weight: 750; text-anchor: middle; }
+.today.done, .today.place { background: var(--surface); color: var(--text); }
+.today.done .ring { color: var(--accent-strong); }
+.today.done .today-go { color: var(--accent-strong); }
+.today.place { display: block; cursor: default; }
+.today.place b { display: block; font-size: 17px; }
+.today.place small { display: block; margin: 3px 0 12px; font-size: 12.5px; color: var(--text-dim); }
+.place-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.place-grid .btn { padding: 11px 8px; font-size: 14px; background: var(--surface-2); }
+.due-row { margin: 0 0 10px; padding-block: 12px; }
+.mode-mistakes .mode-icon, .mode-resume .mode-icon, .mode-import .mode-icon, .mode-analysis .mode-icon { background: #b9c0cd; }
+.mode-card.locked.mode-mistakes .mode-icon { background: var(--surface-2); }
+.empty-note { margin-top: 18px; }
+.run-item.draw { border-left-color: var(--gold); }
+
+/* --- gráfica del rating ------------------------------------------------------ */
+
+.chart { position: relative; margin: 20px 0 0; padding-right: 38px; }
+.chart-plot { position: relative; height: 130px; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart path { vector-effect: non-scaling-stroke; fill: none; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .area { fill: rgba(var(--accent-rgb), .16); }
+.chart .line { stroke: var(--accent-strong); stroke-width: 2; stroke-linejoin: round; }
+.chart-plot i { position: absolute; right: -4px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--accent-strong); }
+.chart-y { position: absolute; top: 0; right: 0; height: 130px; width: 32px; }
+.chart-y span { position: absolute; right: 0; transform: translateY(-50%); }
+.chart-y, .chart-x { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.chart-x { display: flex; justify-content: space-between; margin-top: 8px; }
+
+/* --- preparar una partida e importar ------------------------------------------ */
+
+.section-title.first { margin-top: 6px; }
+.pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick {
+  padding: 11px 13px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
+}
+.pick b { display: block; font-size: 14.5px; font-weight: 620; }
+.pick small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
+.pick.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.segmented.two { grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
+.select-wrap { position: relative; }
+.select-wrap::after { content: "▾"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
+select, textarea, input[type="text"] {
+  width: 100%; padding: 13px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 16px;            /* menos de 16px y iOS amplía la página al tocar */
+  -webkit-appearance: none; appearance: none;
+  -webkit-user-select: text; user-select: text;
+}
+select { padding-right: 36px; text-overflow: ellipsis; }
+textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1.45; }
+::placeholder { color: var(--text-faint); opacity: 1; }
+:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.user-form { display: flex; gap: 8px; margin-bottom: 8px; }
+.user-form input { flex: 1; min-width: 0; }
+.found .run-list { margin-top: 12px; }
+#pgn-error { margin: 10px 0; }
+.big-go { margin-top: 24px; padding-block: 14px; }
+.working { padding-top: 18vh; text-align: center; }
+.working-num { font-size: 54px; font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.working .bar-track { max-width: 260px; margin: 14px auto 18px; }
+
+/* --- partida -------------------------------------------------------------------- */
+
+.taken-row { flex: 1; display: flex; justify-content: space-between; min-height: 24px; padding: 0 2px; font-size: 13px; color: var(--text-dim); }
+.taken-row span { display: flex; align-items: center; }
+.taken-row small { margin-right: 6px; color: var(--text-faint); font-size: 12px; }
+.taken-row small:last-child { margin: 0 0 0 6px; }
+.taken-row img { width: 22px; height: 22px; margin-right: -7px; }
+/* fondo intermedio: ni las negras se pierden en el modo oscuro ni las blancas en el claro */
+.taken-row u { display: flex; padding: 0 9px 0 3px; border-radius: 7px; background: #98a1b1; }
+.taken-row b { margin-left: 9px; font-variant-numeric: tabular-nums; }
+.puzzle-info .why-text, .coach .line-plan { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
+.actions .btn { padding-inline: 10px; }
+.actions .btn.why { border-color: var(--gold); color: var(--gold); white-space: nowrap; }
+.actions .btn[hidden] { display: none; }
+
+/* --- análisis e informe ------------------------------------------------------------ */
+
+.evalbar {
+  position: relative; flex: 1; height: 20px;
+  border-radius: 6px; overflow: hidden;
+  background: #3a3f4b; border: 1px solid var(--line);
+}
+.evalbar i { display: block; width: 50%; height: 100%; background: #f2f2ee; transition: width .35s ease; }
+.evalbar b { position: absolute; top: 0; line-height: 18px; padding: 0 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.evalbar b.w { left: 0; color: #22252c; }
+.evalbar b.b { right: 0; color: #fff; }
+.pv-list { flex: 1 1 0; min-height: 40px; overflow-y: auto; }
+.pv {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; min-height: 34px; padding: 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none;
+  text-align: left; cursor: pointer;
+}
+.pv b { flex: 0 0 50px; padding: 3px 0; border-radius: 6px; font-size: 12.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.pv b.w { background: #f2f2ee; color: #22252c; }
+.pv b.b { background: #3a3f4b; color: #fff; }
+.pv span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13.5px; color: var(--text-dim); }
+.arrow.plain { animation: none; opacity: .8; }
+.screen-analysis .actions { margin-top: 8px; }
+.graph { display: none; }
+.report .graph { position: relative; display: block; flex: none; height: 52px; border-radius: 8px; background: #3a3f4b; cursor: pointer; }
+.graph svg { display: block; width: 100%; height: 100%; border-radius: 8px; }
+.graph path { fill: #d9dad4; }
+.graph .mid { fill: none; stroke: #8b909b; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.graph u { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); }
+.graph .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 1.5px solid #22252c; }
+.dot.blunder { background: #f0563d; } .dot.mistake { background: #f0a63d; } .dot.slip { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #6ba8e8; }
+.verdict { display: none; }
+.report .verdict { display: block; flex: none; min-height: 58px; margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--text); }
+.verdict .blunder, .mv.blunder, .acc .blunder { color: var(--danger); }
+.verdict .mistake, .mv.mistake, .acc .mistake { color: var(--gold); }
+.verdict .slip, .mv.slip, .acc .slip { color: var(--icon-blue); }
+.mv.on.blunder, .mv.on.mistake, .mv.on.slip { color: var(--accent-ink); }
+.acc { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.acc td { width: 17%; padding: 1px 0; text-align: right; font-weight: 650; }
+.acc th { text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc tr:first-child td { font-size: 10.5px; font-weight: 500; color: var(--text-faint); }
+.save-errors { margin-top: 9px; }
+.heatmap-legend { margin-bottom: 14px; }
+.save-errors:disabled { background: var(--surface); color: var(--text-dim); cursor: default; }
+
+/* capa sobre la partida en curso */
+.layer { position: fixed; inset: 0; z-index: 30; max-width: 520px; margin: 0 auto; background: var(--bg); overflow: hidden; }
+
+.ask { z-index: 60; }
+.ask p { margin: 0 0 20px; font-size: 15.5px; line-height: 1.45; }
+
+/* --- pantallas anchas ---------------------------------------------------------------
+   Tablero grande a la izquierda y todo lo demás en una columna a su lado; las
+   listas, a dos o tres columnas; las secciones, en una barra lateral. */
+@media (min-width: 900px) and (min-height: 501px) {
+  #app { max-width: 880px; }
+  #app.screen-home, #app.screen-list { padding-top: 26px; padding-bottom: 40px; }
+  #app.screen-list { max-width: 720px; }
+
+  .screen-home .tabs {
+    position: fixed; inset: 0 auto 0 0; width: 104px;
+    display: flex; flex-direction: column; justify-content: center; gap: 10px;
+    margin: 0; padding: 0 10px;
+    border-top: 0; border-right: 1px solid var(--line); background: var(--bg-soft);
+  }
+  .tabs::before { display: none; }
+  .tabs button { flex: none; padding: 10px 0; font-size: 12.5px; }
+  .tabs button:hover { background: var(--surface); }
+  .tabs .on { background: var(--surface); }
+
+  .screen-home .mode-grid, .opening-list, .screen-home .run-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .theme-list { grid-template-columns: repeat(3, 1fr); }
+  .place-grid, .pick-grid { grid-template-columns: repeat(4, 1fr); }
+  .picker-grid { grid-template-columns: repeat(5, 1fr); }
+  .heatmap { grid-template-columns: repeat(12, 28px); }
+  .hm { width: 28px; }
+  .chart-plot, .chart-y { height: 190px; }
+  .mode-card:hover, .theme-item:hover, .level-item:hover, .run-item:hover, .opening-row:hover, .opening-pick:hover, .line-row:hover, .pick:hover { border-color: var(--text-faint); }
+  .btn.ghost:hover, .icon-btn:hover, .nav-btn:not(.off):hover { background: var(--surface-2); }
+  .theme-item.static:hover { border-color: var(--line); }
+
+  #app.screen-play, .layer.screen-play {
+    /* el tablero manda: tan alto como quepa, y la columna a su lado */
+    --side: 370px;
+    --b: min(100vh - 48px, 100vw - var(--side) - 88px);
+    max-width: none;
+    display: grid;
+    grid-template-columns: var(--b) var(--side);
+    grid-template-rows: auto auto minmax(76px, auto) minmax(0, 1fr);
+    grid-template-areas: "board head" "board hud" "board moves" "board foot";
+    justify-content: center; align-content: center;
+    grid-auto-rows: 0;
+    gap: 12px 32px;
+    padding: 24px 28px;
+  }
+  .screen-play .board-wrap { grid-area: board; width: var(--b); height: var(--b); max-height: none; margin: 0; }
+  .screen-play .play-head { grid-area: head; padding: 0; }
+  .screen-play .hud { grid-area: hud; }
+  .screen-play .movebar { grid-area: moves; align-items: flex-start; }
+  .screen-play .moves { height: auto; min-height: 76px; max-height: 190px; flex-wrap: wrap; align-content: flex-start; padding: 8px 10px; overflow: hidden auto; white-space: normal; }
+  .screen-play .play-foot { grid-area: foot; min-height: 0; }
+  .screen-play .play-title h1 { font-size: 21px; }
+  .screen-play .status { font-size: 16px; text-align: left; margin: 6px 0 10px; }
+  .screen-play .puzzle-info { height: auto; flex: 1 1 0; min-height: 46px; overflow-y: auto; text-align: left; }
+  .screen-play .chips { justify-content: flex-start; flex-wrap: wrap; }
+  .screen-play .theme-desc { font-size: 14px; line-height: 1.45; margin-top: 10px; -webkit-line-clamp: 4; color: var(--text-dim); }
+  .screen-play .arrow-legend { justify-content: flex-start; }
+  .with-notes .puzzle-info { font-size: 15px; line-height: 1.55; }
+  .report .graph { height: 84px; }
+  .coord { font-size: 13px; }
+}
+
 /* --- respeto por quien prefiere menos movimiento ---------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1325,6 +1568,7 @@ html.standalone, html.standalone body { height: 100vh; }
   .mark.flash-right.solved::after, .piece.falling > svg { animation: none; }
   .mark.hint-hold::after { animation: none; opacity: 1; }
   .arrow, .arrow-num { animation: none; }
+  .evalbar i { transition: none; }
 }
 
 /* --- móvil en horizontal: tablero a la izquierda, el resto a la derecha -----
@@ -1335,7 +1579,7 @@ html.standalone, html.standalone body { height: 100vh; }
    alto y la columna derecha lleva lo demás. Solo la pantalla de juego: las
    listas ya tienen scroll. */
 @media (orientation: landscape) and (max-height: 500px) {
-  #app.screen-play {
+  #app.screen-play, .layer.screen-play {
     max-width: 1000px;
     container-type: size;          /* para medir el alto disponible con cqh */
     display: grid;

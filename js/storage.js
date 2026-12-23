@@ -26,7 +26,11 @@ window.Store = (function () {
       theme: "auto",        // auto | light | dark
       board: "verde",
       pieces: "cburnett",
-      section: "tactica"    // tactica | aperturas
+      section: "tactica",   // tactica | aperturas | partidas
+      spanish: true,        // jugadas con R D T A C en vez de K Q R B N
+      level: 2,             // nivel del rival en las partidas (índice en Engine.levels)
+      coach: true,          // avisar de los errores graves mientras se juega
+      users: {}             // nombres en chess.com y Lichess, para importar partidas
     },
     // aperturas: las elegidas y, por cada línea ya aprendida, su caja del
     // repaso espaciado y la fecha en que vuelve a tocar
@@ -35,6 +39,13 @@ window.Store = (function () {
       cards: {},             // id de línea -> { box: 0.., due: "AAAA-MM-DD" }
       learnedOn: {}          // día -> líneas nuevas aprendidas ese día
     },
+    // errores por repasar (js/mistakes.js): [{ id, i | own, box, due }]
+    mistakes: { cards: [], mastered: 0 },
+    // sesión de hoy (Modes.daily)
+    daily: { day: "", done: 0, ok: 0, rounds: 0 },
+    // partidas (js/games.js): la que está a medias y las terminadas
+    game: null,
+    games: [],
     lastPlayed: null,
     // última partida de supervivencia o contrarreloj, para poder repasarla:
     // [{ i: índice del puzzle, ok: si se acertó }]
@@ -121,10 +132,17 @@ window.Store = (function () {
       if (ok) entry.ok++; else entry.ko++;
     }
 
-    var day = todayKey();
-    s.days[day] = (s.days[day] || 0) + 1;
-    state.lastPlayed = day;
+    if (!ok && window.Mistakes) window.Mistakes.add(puzzle);
+    countToday();
     markSeen(puzzle.index);
+    save();
+  }
+
+  /** Suma un puzzle al calendario de actividad y a la racha de días. */
+  function countToday() {
+    var day = todayKey();
+    state.stats.days[day] = (state.stats.days[day] || 0) + 1;
+    state.lastPlayed = day;
     save();
   }
 
@@ -269,6 +287,7 @@ window.Store = (function () {
     save: save,
     record: record,
     markSeen: markSeen,
+    countToday: countToday,
     setRating: setRating,
     setRecord: setRecord,
     pushScore: pushScore,

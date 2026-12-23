@@ -44,6 +44,7 @@ window.App = (function () {
 
   function home() {
     if (window.Store.settings.section === "aperturas") { openingsHome(); return; }
+    if (window.Store.settings.section === "partidas") { window.Games.home(); return; }
 
     var st = window.Store.state;
     var today = window.Store.solvedToday();
@@ -62,9 +63,11 @@ window.App = (function () {
         '<div class="rating-foot">' +
           '<span><b>' + today + "</b> hoy</span>" +
           '<span><b>' + st.stats.solved + "</b> resueltos</span>" +
-          '<span><b>' + streak + "</b> días seguidos</span>" +
+          '<span><b>' + streak + "</b> " + (streak === 1 ? "día seguido" : "días seguidos") + "</span>" +
         "</div>" +
       "</section>" +
+
+      (st.stats.solved + st.stats.failed || st.placed ? dailyCard() : placementCard()) +
 
       '<div class="mode-grid">' +
         modeCard("#/supervivencia", "Supervivencia", "De fácil a imposible. 3 fallos.",
@@ -76,31 +79,84 @@ window.App = (function () {
         modeCard("#/contrarreloj", "Contrarreloj", "Todos los que puedas en 3 o 5 minutos.",
                  "rush", records.rush3 || records.rush5
                    ? "Récord " + Math.max(records.rush3, records.rush5) : "") +
+        mistakesCard() +
       "</div>" +
 
       (st.lastRun && st.lastRun.length
         ? '<button class="link-row" data-nav="#/revision">Revisar la última partida' +
           "<span>›</span></button>"
         : "") +
-      '<button class="link-row" data-nav="#/progreso">Ver mi progreso<span>›</span></button>'
+      tabs("tactica")
     );
     wireNav();
-    wireSection();
+    wireHome();
+    on("[data-place]", function (e) {
+      st.placed = true;
+      window.Store.setRating(+e.currentTarget.getAttribute("data-place"));
+      home();
+    });
   }
 
-  /** Cabecera de inicio: el título es un desplegable para cambiar de sección. */
+  /** Primera vez: sin esto, los primeros puzzles salen todos a nivel 1200. */
+  function placementCard() {
+    return '<section class="today place"><b>¿Cuánto juegas?</b>' +
+      "<small>Para que los primeros puzzles ya sean de tu nivel. Luego se ajusta solo.</small>" +
+      '<div class="place-grid">' + [[700, "Estoy empezando"], [1100, "De vez en cuando"],
+        [1500, "Juego a menudo"], [1900, "Compito"]].map(function (p) {
+          return '<button class="btn ghost" data-place="' + p[0] + '">' + p[1] + "</button>";
+        }).join("") + "</div></section>";
+  }
+
+  /** La sesión del día: lo primero que se ve y un solo toque para empezar. */
+  function dailyCard() {
+    var d = window.Modes.dailyState();
+    var full = d.done >= d.goal;
+    var plan = window.Modes.dailyPlan(d.goal - d.done);
+    var mix = [plan.due ? plan.due + (plan.due === 1 ? " error tuyo" : " errores tuyos") : "",
+               plan.weak ? plan.weak + (plan.weak === 1 ? " motivo flojo" : " motivos flojos") : "",
+               plan.rated ? plan.rated + " a tu nivel" : ""].filter(Boolean).join(" · ");
+    var part = Math.min(1, d.done / d.goal);
+    var due = window.Openings.dueItems().length;
+    return '<button class="today' + (full ? " done" : "") + '" data-nav="#/hoy">' +
+      '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/>' +
+        '<circle class="on" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="' +
+        (part * 100).toFixed(1) + ' 100"/><text x="22" y="22" dy=".35em">' + (full ? "✓" : d.done) + "</text></svg>" +
+      '<span class="mode-text"><b>Sesión de hoy</b><small>' +
+        (full ? "Hecha: " + d.ok + " de " + d.goal + " a la primera. ¿Otra?" : mix) + "</small></span>" +
+      '<span class="today-go">' + (full ? "Repetir" : d.done ? "Seguir" : "Empezar") + "</span></button>" +
+      (due ? '<button class="link-row due-row" data-section="aperturas">' +
+        (due === 1 ? "1 línea de aperturas toca hoy" : due + " líneas de aperturas tocan hoy") +
+        "<span>›</span></button>" : "");
+  }
+
+  function mistakesCard() {
+    var n = window.Mistakes.count, due = window.Mistakes.due().length;
+    if (!n) return lockedCard("mistakes", "Tus errores", "Lo que falles se guarda aquí para que vuelva.");
+    return modeCard("#/errores", "Tus errores", n === 1 ? "1 puzzle hasta que salga solo." : n + " puzzles hasta que salgan solos.",
+      "mistakes", due ? due + " hoy" : "");
+  }
+
+  /** Cabecera de las pantallas principales. */
   function homeHead(section) {
-    var options = [["tactica", "Táctica"], ["aperturas", "Aperturas"]];
-    var title = section === "aperturas" ? "Aperturas" : "Táctica";
-    return '<header class="home-head">' +
-      '<label class="section-switch"><h1>' + title + ' <span aria-hidden="true">▾</span></h1>' +
-        '<select id="section-select" aria-label="Sección">' + options.map(function (o) {
-          return '<option value="' + o[0] + '"' + (o[0] === section ? " selected" : "") + ">" +
-            o[1] + "</option>";
-        }).join("") + "</select></label>" +
-      themeButton() +
+    return '<header class="home-head"><h1>' + { tactica: "Táctica", aperturas: "Aperturas",
+      partidas: "Partidas", progreso: "Progreso" }[section] + "</h1>" + themeButton() +
       '<button class="icon-btn" data-nav="#/ajustes" aria-label="Ajustes">' + GEAR + "</button>" +
     "</header>";
+  }
+
+  /** Barra de secciones: abajo en el móvil, a la izquierda en pantallas anchas. */
+  function tabs(section) {
+    var badge = { aperturas: window.Openings.dueItems().length };
+    var chart = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/></svg>';
+    // blancas en el modo oscuro y negras en el claro; el CSS enseña la que toca
+    var both = function (k) { return pieceImg("w" + k) + pieceImg("b" + k); };
+    return '<nav class="tabs" aria-label="Secciones">' + [["tactica", "Táctica", both("N")],
+      ["aperturas", "Aperturas", both("P")], ["partidas", "Partidas", both("K")],
+      ["progreso", "Progreso", chart]].map(function (t) {
+        return '<button data-section="' + t[0] + '"' + (t[0] === section ? ' class="on" aria-current="page"' : "") + ">" +
+          "<i>" + t[2] + (badge[t[0]] ? "<em>" + badge[t[0]] + "</em>" : "") + "</i>" + t[1] + "</button>";
+      }).join("") + "</nav>";
   }
 
   // Botón de modo claro/oscuro copiado del de la suite MKV a M4V (icono de
@@ -147,12 +203,43 @@ window.App = (function () {
     });
   }
 
-  function wireSection() {
+  function wireHome() {
     wireThemeButton();
-    root.querySelector("#section-select").addEventListener("change", function (e) {
-      window.Store.setSetting("section", e.target.value);
-      home();
+    on("[data-section]", function (e) {
+      var to = e.currentTarget.getAttribute("data-section");
+      if (to === "progreso") { go("#/progreso"); return; }
+      window.Store.setSetting("section", to);
+      if (/^#?\/?$/.test(window.location.hash)) home(); else go("#/");
     });
+  }
+
+  /** Marca una opción de un grupo y desmarca las demás. */
+  function mark(selector, chosen) {
+    root.querySelectorAll(selector).forEach(function (el) {
+      el.classList.toggle("on", el === chosen);
+      el.setAttribute("aria-pressed", String(el === chosen));
+    });
+  }
+
+  /** Pregunta con el estilo de la app. confirm() no sirve: hay navegadores
+   *  integrados (y la app instalada) que lo ignoran. Sin `yes`, solo informa. */
+  function ask(text, okLabel, yes) {
+    var box = document.createElement("div");
+    box.className = "gameover ask";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.innerHTML = '<div class="gameover-card"><p>' + esc(text) + '</p><div class="gameover-actions">' +
+      '<button class="btn ' + (yes ? "danger" : "primary") + ' wide" data-ok>' + esc(okLabel) + "</button>" +
+      (yes ? '<button class="btn ghost wide">Cancelar</button>' : "") + "</div></div>";
+    var close = function () { box.remove(); window.removeEventListener("hashchange", close); };
+    box.addEventListener("click", function (ev) {
+      if (ev.target !== box && !ev.target.closest("button")) return;
+      close();
+      if (yes && ev.target.closest("[data-ok]")) yes();
+    });
+    window.addEventListener("hashchange", close);
+    document.body.appendChild(box);
+    box.querySelector("button:last-child").focus();
   }
 
   // --- aperturas ---------------------------------------------------------
@@ -169,9 +256,9 @@ window.App = (function () {
         "una respuesta con negras contra 1.e4 y otra contra 1.d4. Las aprenderás poco a poco " +
         "y la app te las irá recordando justo cuando estés a punto de olvidarlas.</p>" +
         '<button class="btn primary wide" data-nav="#/aperturas/catalogo">Elegir aperturas</button>';
-      screen("screen-home", html);
+      screen("screen-home", html + tabs("aperturas"));
       wireNav();
-      wireSection();
+      wireHome();
       return;
     }
 
@@ -223,9 +310,9 @@ window.App = (function () {
       }).join("") + "</div>" +
       '<button class="link-row" data-nav="#/aperturas/catalogo">Cambiar aperturas<span>›</span></button>';
 
-    screen("screen-home", html);
+    screen("screen-home", html + tabs("aperturas"));
     wireNav();
-    wireSection();
+    wireHome();
   }
 
   function lockedCard(kind, title, desc) {
@@ -281,7 +368,7 @@ window.App = (function () {
       op.lines.map(function (line) {
         return '<button class="line-row" data-nav="#/aperturas/linea/' + line.id + '">' +
           '<span class="mode-text"><b>' + esc(line.name) + "</b>" +
-            "<small>" + esc(line.idea) + "</small>" +
+            "<small>" + esc(window.Notation.text(line.idea)) + "</small>" +
             '<small class="line-moves">' + esc(sanLine(line.moves)) + "</small></span>" +
           '<span class="line-status">' + esc(statusText(O.status(line.id))) + "</span>" +
         "</button>";
@@ -297,7 +384,7 @@ window.App = (function () {
   /** "1.e4 e5 2.Nf3 Nc6" a partir de la lista de jugadas. */
   function sanLine(moves) {
     return moves.map(function (m, i) {
-      return i % 2 === 0 ? (i / 2 + 1) + "." + m : m;
+      return (i % 2 === 0 ? (i / 2 + 1) + "." : "") + window.Notation.san(m);
     }).join(" ");
   }
 
@@ -318,13 +405,15 @@ window.App = (function () {
 
   // Táctica usa las piezas blancas de «Propias 3». Como <img> y no en línea:
   // todas definen un clipPath "s0" y en línea se pisarían unas a otras.
+  function pieceImg(piece) {
+    return '<img src="data:image/svg+xml,' +
+      encodeURIComponent(window.PIECE_SETS["propias-3"].pieces[piece]) + '" alt="">';
+  }
+
   function modeIcon(kind) {
-    var piece = { survival: "wN", rated: "wQ", themes: "wR", rush: "wB", learn: "wP" }[kind];
-    if (piece) {
-      return '<img src="data:image/svg+xml,' +
-        encodeURIComponent(window.PIECE_SETS["propias-3"].pieces[piece]) + '" alt="">';
-    }
-    return { review: "↻" }[kind] || "♟";
+    var piece = { survival: "wN", rated: "wQ", themes: "wR", rush: "wB", learn: "wP",
+                  mistakes: "bN", play: "wK", resume: "bK", "import": "bB", analysis: "bQ" }[kind];
+    return piece ? pieceImg(piece) : { review: "↻" }[kind] || "♟";
   }
 
   // Rueda dentada al estilo de «gearshape» de SF Symbols (dibujo propio).
@@ -601,12 +690,15 @@ window.App = (function () {
       ? themeRows.slice().reverse().slice(0, 6)
       : [];
 
-    screen("screen-list",
-      backHeader("Tu progreso") +
+    var played = st.games.filter(function (g) { return g.me; });
+    var judged = played.filter(function (g) { return g.acc; }).slice(0, 10);
+
+    screen("screen-home",
+      homeHead("progreso") +
       '<section class="progress-hero">' +
         '<div class="rating-value big">' + st.rating + "</div>" +
         '<div class="rating-label">rating de puzzles</div>' +
-        sparkline(s.history) +
+        ratingChart(s.history) +
       "</section>" +
 
       '<div class="stat-strip">' +
@@ -622,6 +714,15 @@ window.App = (function () {
         "<div><b>" + st.records.rush5 + "</b><span>5 min</span></div>" +
       "</div>" +
 
+      (window.Mistakes.count || window.Mistakes.mastered || played.length
+        ? '<h2 class="section-title">Errores y partidas</h2><div class="stat-strip">' +
+          "<div><b>" + window.Mistakes.count + "</b><span>errores por superar</span></div>" +
+          "<div><b>" + window.Mistakes.mastered + "</b><span>superados</span></div>" +
+          "<div><b>" + (judged.length ? Math.round(judged.reduce(function (sum, g) {
+            return sum + g.acc[g.me === "w" ? 0 : 1]; }, 0) / judged.length) + "%" : "—") +
+            "</b><span>precisión jugando</span></div></div>"
+        : "") +
+
       '<h2 class="section-title">Actividad</h2>' + heatmap(s.days) +
 
       (weakest.length
@@ -632,9 +733,35 @@ window.App = (function () {
         ? '<h2 class="section-title">Lo que llevas mejor</h2>' + bars(strongest)
         : "") +
 
-      '<button class="link-row" data-nav="#/ajustes">Ajustes<span>›</span></button>'
+      tabs("progreso")
     );
     wireNav();
+    wireHome();
+  }
+
+  /** Evolución del rating con su escala: máximos, mínimos y fechas. */
+  function ratingChart(history) {
+    if (!history || history.length < 2) return sparkline(history);
+    var values = history.map(function (p) { return p.r; });
+    var step = Math.max.apply(null, values) - Math.min.apply(null, values) > 400 ? 200 : 100;
+    var lo = Math.floor(Math.min.apply(null, values) / step) * step;
+    var hi = Math.ceil(Math.max.apply(null, values) / step) * step;
+    if (hi === lo) hi += step;
+    var y = function (r) { return (hi - r) / (hi - lo) * 100; };
+    var line = values.map(function (r, i) {
+      return (i / (values.length - 1) * 100).toFixed(2) + " " + y(r).toFixed(1);
+    }).join(" L");
+    var grid = "", labels = "";
+    for (var r = lo; r <= hi; r += step) {
+      grid += "M0 " + y(r) + "H100";
+      labels += '<span style="top:' + y(r) + '%">' + r + "</span>";
+    }
+    var day = function (p) { return new Date(p.t).toLocaleDateString("es-ES", { day: "numeric", month: "short" }); };
+    return '<div class="chart"><div class="chart-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path class="grid" d="' + grid + '"/><path class="area" d="M0 100 L' + line + ' L100 100Z"/>' +
+      '<path class="line" d="M' + line + '"/></svg><i style="top:' + y(values[values.length - 1]) + '%"></i></div>' +
+      '<div class="chart-y">' + labels + '</div><div class="chart-x"><span>' + day(history[0]) + "</span><span>máximo " +
+      Math.max.apply(null, values) + "</span><span>" + day(history[history.length - 1]) + "</span></div></div>";
   }
 
   function bars(rows) {
@@ -771,6 +898,7 @@ window.App = (function () {
       '<div class="switch-list">' +
         toggle("sound", "Sonido", "Efectos al mover y al acertar", s.sound) +
         toggle("coords", "Coordenadas", "Letras y números en el borde del tablero", s.coords) +
+        toggle("spanish", "Notación española", "Cf3 y Dxd5 en vez de Nf3 y Qxd5", s.spanish) +
       "</div>" +
 
       '<h2 class="section-title">Aspecto</h2>' +
@@ -811,19 +939,15 @@ window.App = (function () {
       '<input type="file" id="import-file" accept="application/json" hidden>' +
       '<button class="btn danger wide" data-act="reset">Borrar todo mi progreso</button>' +
       '<p class="credits">Puzzles de la base de datos abierta de <b>Lichess</b> (CC0). ' +
-      "Reglas de ajedrez con chess.js (BSD). Los juegos de piezas son obra de " +
+      "Reglas de ajedrez con chess.js (BSD). Motor <b>Stockfish 10</b> (GPLv3), en la versión " +
+      "para navegador de Niklas Fiekas. Los juegos de piezas son obra de " +
       "distintos autores, cada uno con su licencia; el del juego elegido aparece " +
       "arriba, junto al selector.</p>" +
       '<p class="credit-line">Versión ' + window.APP_VERSION + " (" + window.APP_COMMIT + ")</p>"
     );
     wireNav();
 
-    on("[data-toggle]", function (e) {
-      var key = e.currentTarget.getAttribute("data-toggle");
-      window.Store.setSetting(key, !window.Store.settings[key]);
-      e.currentTarget.classList.toggle("on", window.Store.settings[key]);
-      e.currentTarget.setAttribute("aria-checked", String(window.Store.settings[key]));
-    });
+    wireToggles();
 
     on("[data-board-pick]", function (e) {
       window.Store.setSetting("board", e.currentTarget.getAttribute("data-board-pick"));
@@ -863,26 +987,36 @@ window.App = (function () {
       var file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
-      if (!window.confirm("Esto reemplaza tu progreso actual (rating, récords, estadísticas) por el del fichero. ¿Seguro?")) return;
       var reader = new FileReader();
       reader.onload = function () {
         try {
           window.Store.importJson(reader.result);
         } catch (err) {
-          window.alert("No se ha podido importar: " + err.message);
+          ask("No se ha podido importar: " + err.message, "Vale");
           return;
         }
         applyAppearance();
         go("#/");
       };
-      reader.readAsText(file);
+      ask("Esto reemplaza tu progreso actual (rating, récords, estadísticas) por el del fichero. ¿Seguro?",
+        "Reemplazar", function () { reader.readAsText(file); });
     });
 
     on('[data-act="reset"]', function () {
-      if (!window.confirm("Se borrará tu rating, tus récords y todas las estadísticas. ¿Seguro?")) return;
-      window.Store.reset();
-      applyAppearance();
-      go("#/");
+      ask("Se borrarán tu rating, tus récords, tus errores guardados, tus partidas y el repertorio.", "Borrar todo", function () {
+        window.Store.reset();
+        applyAppearance();
+        go("#/");
+      });
+    });
+  }
+
+  function wireToggles() {
+    on("[data-toggle]", function (e) {
+      var key = e.currentTarget.getAttribute("data-toggle");
+      window.Store.setSetting(key, !window.Store.settings[key]);
+      e.currentTarget.classList.toggle("on", window.Store.settings[key]);
+      e.currentTarget.setAttribute("aria-checked", String(window.Store.settings[key]));
     });
   }
 
@@ -898,6 +1032,8 @@ window.App = (function () {
   function modeForRoute(route) {
     var parts = route.replace(/^#\/?/, "").split("/");
     switch (parts[0]) {
+      case "hoy": return window.Modes.daily();
+      case "errores": return window.Mistakes.mode();
       case "clasificado": return window.Modes.rated();
       case "supervivencia": return window.Modes.survival();
       case "contrarreloj":
@@ -920,6 +1056,8 @@ window.App = (function () {
     var hash = window.location.hash || "#/";
     currentRoute = hash;
     window.Play.stop();
+    window.Analysis.close();
+    window.Games.stop();
 
     var mode = modeForRoute(hash);
     if (mode) { window.Play.start(root, mode); return; }
@@ -937,6 +1075,12 @@ window.App = (function () {
       case "revision": reviewList(); break;
       case "progreso": progress(); break;
       case "ajustes": settings(); break;
+      case "partidas": window.Store.setSetting("section", "partidas"); home(); break;
+      case "jugar": window.Games.setup(); break;
+      case "partida": window.Games.play(root); break;
+      case "informe": window.Games.report(root, parts[1]); break;
+      case "importar": window.Games.importer(); break;
+      case "analisis": window.Games.board(root); break;
       default: home();
     }
   }
@@ -981,7 +1125,13 @@ window.App = (function () {
     document.body.classList.remove("loading");
   }
 
-  return { boot: boot, replay: replay, route: route };
+  return {
+    boot: boot, replay: replay, route: route,
+    // piezas de interfaz que usan las pantallas de js/games.js
+    ui: { esc: esc, screen: screen, on: on, wireNav: wireNav, backHeader: backHeader, modeCard: modeCard,
+          homeHead: homeHead, tabs: tabs, wireHome: wireHome, toggle: toggle, wireToggles: wireToggles,
+          mark: mark, ask: ask }
+  };
 })();
 
 document.addEventListener("DOMContentLoaded", window.App.boot);

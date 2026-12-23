@@ -65,6 +65,14 @@ window.Data = (function () {
     };
   }
 
+  /** Puzzle por su id de Lichess. Recorre el banco: solo para casos raros. */
+  function byId(id) {
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].lastIndexOf(id + "\t", 0) === 0) return get(i);
+    }
+    return null;
+  }
+
   /** Primer indice cuyo rating es >= valor (busqueda binaria sobre `ratings`). */
   function lowerBound(value) {
     var lo = 0, hi = ratings.length;
@@ -150,6 +158,7 @@ window.Data = (function () {
   return {
     init: init,
     get: get,
+    byId: byId,
     pick: pick,
     themeCount: themeCount,
     themeRange: themeRange,

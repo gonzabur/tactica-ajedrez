@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Táctica</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<meta name="description" content="Puzzles de ajedrez sin límite diario: supervivencia, contrarreloj y entrenamiento por temas.">
+<meta name="description" content="Puzzles de ajedrez sin límite diario, aperturas y partidas con informe: la app te explica cada error y te lo vuelve a poner hasta que sale.">
 <meta name="theme-color" content="#12141a">
 
 <!-- Instalable en la pantalla de inicio del iPhone -->
@@ -46,7 +46,7 @@
      distinto por versión es la única forma 100% fiable de evitarlo:
      hay que subir este valor (igual que CACHE_VERSION) en cada cambio
      de css/styles.css. -->
-<link rel="stylesheet" href="css/styles.css?v=919066ff">
+<link rel="stylesheet" href="css/styles.css?v=da1e3560">
 
 <script id="tema-inicial">
   // Se estampa el tema ANTES de pintar nada: si no, quien tenga elegido el modo
@@ -101,13 +101,20 @@
 <!-- Aplicación -->
 <script src="js/themes.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/notation.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/explain.js"></script>
 <script src="js/rating.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/data.js"></script>
 <script src="js/board.js"></script>
 <script src="js/puzzle.js"></script>
+<script src="js/mistakes.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/openings.js"></script>
+<script src="js/table.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/games.js"></script>
 <script src="js/play.js"></script>
 <script src="js/app.js"></script>
 <script src="js/version.js"></script>
@@ -129,7 +136,7 @@
     var controlled = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (!controlled) { controlled = true; return; }
-      if (!window.Play.puzzle) { window.location.reload(); return; }
+      if (!window.Play.puzzle && !window.Games.table && !window.Analysis.active) { window.location.reload(); return; }
       window.addEventListener("hashchange", function () { window.location.reload(); }, { once: true });
     });
   }

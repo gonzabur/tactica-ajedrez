@@ -286,8 +286,9 @@ window.Board = (function () {
         var base = [B[0] - u[0] * HEAD_L, B[1] - u[1] * HEAD_L];
         var px = -u[1] * HEAD_W / 2, py = u[0] * HEAD_W / 2;
 
-        var delay = ' style="animation-delay:' + i * ARROW_STEP + 's"';
-        shafts += '<g class="arrow ' + a.kind + '"' + delay + ">" +
+        // `plain`: una sola flecha del motor, sin número ni entrada pausada
+        var delay = a.plain ? "" : ' style="animation-delay:' + i * ARROW_STEP + 's"';
+        shafts += '<g class="arrow ' + a.kind + (a.plain ? " plain" : "") + '"' + delay + ">" +
           '<path d="M' + n(S[0]) + " " + n(S[1]) +
             (C ? " L" + n(C[0]) + " " + n(C[1]) : "") +
             // un pelo dentro de la punta, para que no quede rendija entre ambas
@@ -296,7 +297,7 @@ window.Board = (function () {
           '<polygon points="' + n(B[0]) + "," + n(B[1]) + " " +
             n(base[0] + px) + "," + n(base[1] + py) + " " +
             n(base[0] - px) + "," + n(base[1] - py) + '"/></g>';
-        badges += '<g class="arrow-num ' + a.kind + '"' + delay + ">" +
+        if (!a.plain) badges += '<g class="arrow-num ' + a.kind + '"' + delay + ">" +
           '<circle cx="' + n(S[0]) + '" cy="' + n(S[1]) + '" r="0.17"/>' +
           '<text x="' + n(S[0]) + '" y="' + n(S[1]) + '" dy="0.35em">' + (i + 1) + "</text></g>";
       });

@@ -917,8 +917,10 @@ html.standalone, html.standalone body { height: 100vh; }
 /* Altura fija y contenido recortado: el hueco mide siempre lo mismo, con o
    sin etiquetas, y así el tablero no se mueve al resolver el puzzle. */
 .puzzle-info {
-  height: 46px;
-  overflow: hidden;
+  /* se queda con lo que sobre del pie, tenga texto o no: no mueve el tablero */
+  flex: 1 1 0; min-height: 46px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
   margin-bottom: 4px;
 }
@@ -981,12 +983,7 @@ html.standalone, html.standalone body { height: 100vh; }
 .chip.muted { background: var(--surface-2); color: var(--text-faint); }
 .theme-desc {
   font-size: 12.5px; color: var(--text-faint);
-  margin: 4px 0 0; line-height: 1.3;
-  /* una sola línea, para que la altura del hueco no se dispare */
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  margin: 6px 0 0; line-height: 1.4;
 }
 
 /* --- fin de partida -------------------------------------------------------- */
@@ -1470,6 +1467,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 /* fondo intermedio: ni las negras se pierden en el modo oscuro ni las blancas en el claro */
 .taken-row u { display: flex; padding: 0 9px 0 3px; border-radius: 7px; background: #98a1b1; }
 .taken-row b { margin-left: 9px; font-variant-numeric: tabular-nums; }
+.chips + .why-text { margin-top: 9px !important; }
 .puzzle-info .why-text, .coach .line-plan { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
 .actions .btn { padding-inline: 10px; }
 .actions .btn.why { border-color: var(--gold); color: var(--gold); white-space: nowrap; }
@@ -1517,9 +1515,13 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 .acc td { width: 17%; padding: 1px 0; text-align: right; font-weight: 650; }
 .acc th { text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc tr:first-child td { font-size: 10.5px; font-weight: 500; color: var(--text-faint); }
-.save-errors { margin-top: 9px; }
 .heatmap-legend { margin-bottom: 14px; }
-.save-errors:disabled { background: var(--surface); color: var(--text-dim); cursor: default; }
+/* pantallas bajas: el tablero antes que la línea del motor */
+@media (max-height: 720px) and (max-width: 899px) and (orientation: portrait) {
+  .report .pv-list { display: none; }
+  .report .graph { height: 36px; }
+  .report .verdict { min-height: 60px; margin-top: 6px; font-size: 13px; }
+}
 
 /* capa sobre la partida en curso */
 .layer { position: fixed; inset: 0; z-index: 30; max-width: 520px; margin: 0 auto; background: var(--bg); overflow: hidden; }
@@ -1581,7 +1583,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
   .screen-play .status { font-size: 16px; text-align: left; margin: 6px 0 10px; }
   .screen-play .puzzle-info { height: auto; flex: 1 1 0; min-height: 46px; overflow-y: auto; text-align: left; }
   .screen-play .chips { justify-content: flex-start; flex-wrap: wrap; }
-  .screen-play .theme-desc { font-size: 14px; line-height: 1.45; margin-top: 10px; -webkit-line-clamp: 4; color: var(--text-dim); }
+  .screen-play .theme-desc { font-size: 14px; line-height: 1.45; margin-top: 10px; color: var(--text-dim); }
   .screen-play .arrow-legend { justify-content: flex-start; }
   .with-notes .puzzle-info { font-size: 15px; line-height: 1.55; }
   .report .graph { height: 84px; }
@@ -73557,7 +73559,7 @@ window.Store = (function () {
     // errores por repasar (js/mistakes.js): [{ id, i | own, box, due }]
     mistakes: { cards: [], mastered: 0 },
     // sesión de hoy (Modes.daily)
-    daily: { day: "", done: 0, ok: 0, rounds: 0 },
+    daily: { day: "", done: 0, ok: 0, rounds: 0 },   // solo la primera del día; las extra no se guardan
     // partidas (js/games.js): la que está a medias y las terminadas
     game: null,
     games: [],
@@ -73637,7 +73639,7 @@ window.Store = (function () {
   }
 
   /** Registra el resultado de un puzzle en las estadísticas globales. */
-  function record(puzzle, ok) {
+  function record(puzzle, ok, timeout) {
     var s = state.stats;
     if (ok) s.solved++; else s.failed++;
 
@@ -73647,7 +73649,8 @@ window.Store = (function () {
       if (ok) entry.ok++; else entry.ko++;
     }
 
-    if (!ok && window.Mistakes) window.Mistakes.add(puzzle);
+    // quedarse sin tiempo no es no saberlo: no va al mazo
+    if (!ok && !timeout && window.Mistakes) window.Mistakes.add(puzzle);
     countToday();
     markSeen(puzzle.index);
     save();
@@ -73846,6 +73849,13 @@ window.Notation = (function () {
       .replace(/([a-h][18]=)([QRBN])/g, function (_, before, piece) { return before + ES[piece]; });
   }
 
+  /** Rarezas de los PGN copiados de cualquier sitio: 0-0 con ceros, ++, figuritas. */
+  function tidy(pgn) {
+    var FIG = { "♔": "K", "♕": "Q", "♖": "R", "♗": "B", "♘": "N", "♙": "", "♚": "K", "♛": "Q", "♜": "R", "♝": "B", "♞": "N", "♟": "" };
+    return pgn.replace(/[♔-♟]\uFE0E?/g, function (c) { return FIG[c[0]]; })
+      .replace(/\b0-0-0\b/g, "O-O-O").replace(/\b0-0\b(?!-)/g, "O-O").replace(/\+\+/g, "+");
+  }
+
   /** PGN escrito en castellano -> en inglés. Solo toca jugadas, no cabeceras. */
   function toEnglish(pgn) {
     return pgn.replace(/(^|[\s.…(])([RDTAC])([a-h]?[1-8]?x?[a-h][1-8])/g,
@@ -73853,7 +73863,7 @@ window.Notation = (function () {
       .replace(/([a-h][18]=)([DTAC])/g, function (_, before, piece) { return before + EN[piece]; });
   }
 
-  return { san: san, text: text, toEnglish: toEnglish };
+  return { san: san, text: text, tidy: tidy, toEnglish: toEnglish };
 })();
 
 </script>
@@ -73880,7 +73890,8 @@ window.Engine = (function () {
   var alive = false;      // ya ha contestado alguna vez
   var queue = [];
   var job = null;
-  var watchdog = null;
+  var deadline = null;
+  var crashes = 0;        // seguidas, sin un solo análisis bueno entre medias
 
   function makeWorker() {
     var inline = window.ENGINE_INLINE;
@@ -73896,14 +73907,29 @@ window.Engine = (function () {
   function boot() {
     if (worker || broken) return;
     try { worker = makeWorker(); } catch (e) { fail(); return; }
-    worker.onerror = function () { if (!alive) fail(); };
+    worker.onerror = crash;
     worker.onmessage = onLine;
-    watchdog = window.setTimeout(function () { if (!alive) fail(); }, START_TIMEOUT);
     send("uci");
     send("setoption name Contempt value 0");   // si no, infla la nota de quien mueve
   }
 
   function send(cmd) { worker.postMessage(cmd); }
+
+  /** El motor se ha caído o no contesta: se arranca otro y se repite el encargo
+   *  una vez. Si vuelve a caer, ese encargo se da por imposible y se sigue. */
+  function crash() {
+    window.clearTimeout(deadline);
+    if (worker) { worker.terminate(); worker = null; }
+    alive = false;
+    if (++crashes > 3) { fail(); return; }
+    var j = job;
+    job = null;
+    if (j) {
+      if (j.cancelled || j.retried) j.resolve(null);
+      else { j.retried = true; j.lines = []; j.depth = 0; queue.unshift(j); }
+    }
+    if (queue.length) { boot(); pump(); }
+  }
 
   /** Sin motor la app sigue: quien espere un análisis recibe null. */
   function fail() {
@@ -73917,11 +73943,13 @@ window.Engine = (function () {
 
   function onLine(ev) {
     var text = String(ev.data);
-    if (!alive) { alive = true; window.clearTimeout(watchdog); }
+    alive = true;
     if (!job) return;
     if (text.indexOf("bestmove") === 0) {
       var done = job;
       job = null;
+      crashes = 0;
+      window.clearTimeout(deadline);
       done.resolve(done.cancelled ? null : result(done));
       pump();
       return;
@@ -73948,8 +73976,11 @@ window.Engine = (function () {
   function result(j) { return { depth: j.depth, lines: j.lines.filter(Boolean) }; }
 
   function pump() {
-    if (job || !queue.length) return;
+    if (job || !queue.length || !worker) return;
     job = queue.shift();
+    deadline = window.setTimeout(crash, (alive ? 0 : START_TIMEOUT) + (job.movetime || 10000) + 8000);
+    // sin restos de otros análisis, la misma posición da siempre la misma nota
+    if (job.fresh) send("setoption name Clear Hash");
     send("setoption name MultiPV value " + job.multipv);
     send("position fen " + job.fen);
     send("go depth " + job.maxDepth + (job.movetime ? " movetime " + job.movetime : ""));
@@ -73964,7 +73995,7 @@ window.Engine = (function () {
     opts = opts || {};
     var j = {
       fen: fen, multipv: opts.multipv || 1, maxDepth: opts.depth || 16,
-      movetime: opts.movetime || 0, onInfo: opts.onInfo, lines: [], depth: 0
+      movetime: opts.movetime || 0, fresh: opts.fresh, onInfo: opts.onInfo, lines: [], depth: 0
     };
     var promise = new Promise(function (resolve) { j.resolve = resolve; });
     boot();
@@ -74173,11 +74204,94 @@ window.Explain = (function () {
         : rival <= -60 ? "Quedas algo mejor, pero la posición daba para más."
         : rival < 60 ? "No pierdes nada, pero la ocasión se escapa: queda igualado."
         : rival < 300 ? "El rival queda mejor." : "El rival se queda con la partida ganada.") + " La respuesta es " + replySan + ".",
-      moves: line.pv.slice(0, 1)
+      moves: line.pv.slice(0, 3)   // sin pérdida clara, ayuda ver cómo sigue
     };
   }
 
-  return { why: why, uciMove: uciMove, numbered: numbered };
+  /** Qué pieza movida ataca qué: ["k","q"]. Para nombrar las dos víctimas de una horquilla. */
+  function targets(game, from) {
+    var f = game.fen().split(" ");
+    f[1] = f[1] === "w" ? "b" : "w";
+    f[3] = "-";
+    var me = game.get(from), g = new window.Chess(f.join(" "));
+    var out = g.moves({ verbose: true }).filter(function (m) {
+      return m.from === from && m.captured && VALUE[m.captured] > 1;
+    }).map(function (m) { return m.captured; });
+    // el jaque se mira aparte: comerse el rey no es una jugada
+    if (game.in_check()) {
+      var alone = new window.Chess();
+      alone.clear();
+      game.board().forEach(function (row, r) {
+        row.forEach(function (p, c) {
+          var sq = "abcdefgh"[c] + (8 - r);
+          // solo la pieza movida puede dar el jaque: se quitan las demás propias salvo peones y rey
+          if (p && (p.color !== me.color || sq === from || p.type === "k")) alone.put(p, sq);
+        });
+      });
+      var a = alone.fen().split(" ");
+      a[1] = game.turn();
+      if (new window.Chess(a.join(" ")).in_check()) out.unshift("k");
+    }
+    return out;
+  }
+
+  var THE = { k: "al rey", q: "a la dama", r: "a la torre", b: "al alfil", n: "al caballo", p: "al peón" };
+  var MOVER = { p: "El peón", n: "El caballo", b: "El alfil", r: "La torre", q: "La dama", k: "El rey" };
+
+  /**
+   * Por qué funciona la solución de un puzzle: qué se gana y con qué idea.
+   * `next` es la mejor línea del motor desde el final, para no cantar como
+   * ganada una pieza que el rival recupera a la siguiente. Devuelve null si no
+   * hay nada seguro que decir.
+   */
+  function solution(puzzle, next) {
+    var game = new window.Chess(puzzle.fen);
+    var at = puzzle.playerFirst ? 0 : 1;
+    if (at) uciMove(game, puzzle.moves[0]);
+    var before = game.fen(), me = game.turn();
+    var first = uciMove(game, puzzle.moves[at]);
+    if (!first) return null;
+    var lead = numbered(before, first.san), idea = "";
+    if (puzzle.themes.indexOf("fork") !== -1) {
+      var hit = targets(game, first.to);
+      if (hit.length > 1) idea = " " + MOVER[game.get(first.to).type] + " ataca a la vez " + (hit[0] === hit[1] ? "a dos " + MANY[hit[0]] : THE[hit[0]] + " y " + THE[hit[1]]) + ".";
+    }
+    var lost = [], won = first.captured ? [first.captured] : [], crowned = !!first.promotion;
+    var rest = puzzle.moves.slice(at + 1), end = rest.length;
+    var all = rest.concat(next ? next.pv.slice(0, 6) : []);
+    var best = null;
+    var weigh = function () {
+      var net = cancel(lost, won);
+      net.gain = worth(net.won) - worth(net.lost) + (crowned ? 8 : 0);
+      if (!best || net.gain < best.gain) best = net;
+    };
+    for (var i = 0; i <= all.length; i++) {
+      if (game.in_checkmate()) {
+        if (game.turn() === me) return null;
+        var n = Math.floor(i / 2) + 1;
+        return { text: (n === 1 ? lead + " es mate." : lead + " fuerza el mate en " + n + ".") + (n === 1 ? "" : idea) };
+      }
+      // la cuenta se cierra con la contestación del rival, nunca a medio cambio
+      if (i >= end && (i - end) % 2 === (next ? 1 : 0)) weigh();
+      var m = all[i] && uciMove(game, all[i]);
+      if (!m) break;
+      if (m.captured) (m.color === me ? won : lost).push(m.captured);
+      if (m.promotion && m.color === me) crowned = true;
+    }
+    if (next && next.mate !== null && next.mate < 0) return { text: lead + " lleva a un mate imparable." + idea };
+    var mine = next ? -window.Engine.score(next) : null;
+    if (!best || best.gain < 1) {
+      if (mine === null) return idea ? { text: lead + "." + idea } : null;
+      return { text: lead + (mine >= 300 ? " deja la partida ganada" : mine >= 80 ? " deja ventaja"
+        : mine > -80 ? " salva la partida: queda igualada" : " es lo que más resiste") +
+        (Math.abs(mine) >= 80 ? " (" + window.Engine.label(mine) + ")." : ".") + idea };
+    }
+    if (crowned && worth(best.won) < 3) return { text: lead + ": el peón corona." + idea };
+    return { text: lead + (mine !== null && mine < 100 ? " recupera " : " gana ") + (list(best.won) || "material") +
+      (best.lost.length ? " a cambio de " + list(best.lost) : "") + "." + idea };
+  }
+
+  return { solution: solution, why: why, uciMove: uciMove, numbered: numbered };
 })();
 
 </script>
@@ -75590,10 +75704,11 @@ window.PuzzlePlayer = (function () {
 /**
  * Mazo de errores: todo puzzle fallado, en el modo que sea, y los errores de
  * tus partidas que decidas guardar. Vuelven con repetición espaciada hasta que
- * salen bien cinco veces, cada vez más separadas; entonces se dan por superados.
+ * salen bien tres veces, cada vez más separadas; entonces se dan por superados.
  */
 window.Mistakes = (function () {
-  var INTERVALS = [1, 3, 7, 16, 35];   // días hasta que vuelve, por caja
+  var INTERVALS = [1, 4, 14];   // días hasta que vuelve, por caja. Tres aciertos:
+                                 // con más, entraban fallos nuevos más deprisa de lo que salían
   var CAP = 600;
   var SESSION = 20;                    // tope por sesión, para que no abrume
 
@@ -75637,8 +75752,31 @@ window.Mistakes = (function () {
 
   function has(own) { return !!find(ownId(own)); }
 
+  /** Los errores de partidas se guardan al momento, con la jugada del informe.
+   *  La primera vez que salen se miran con más calma, por si varias jugadas
+   *  eran igual de buenas. Se cambian las listas en el sitio: son las mismas
+   *  que tiene ya el puzzle en pantalla. */
+  function refine(own) {
+    if (own.fine || !window.Engine.available) return;
+    var game = new window.Chess(own.fen);
+    if (!own.playerFirst) window.Explain.uciMove(game, own.moves[0]);
+    window.Engine.analyse(game.fen(), { depth: 18, movetime: 1200, multipv: 4 }).promise.then(function (res) {
+      if (!res || !res.lines.length) return;
+      var pct = function (l) { return window.Engine.winPct(window.Engine.score(l)); };
+      own.moves[own.moves.length - 1] = res.lines[0].pv[0];
+      own.accept.length = 0;
+      res.lines.forEach(function (l) {
+        // habiendo mate, solo vale otro mate
+        if (pct(res.lines[0]) - pct(l) < 5 && (!(res.lines[0].mate > 0) || l.mate > 0)) own.accept.push(l.pv[0]);
+      });
+      own.fine = 1;
+      window.Store.save();
+    });
+  }
+
   function toPuzzle(card) {
     if (card.own) {
+      refine(card.own);
       return { index: -1, id: card.id, fen: card.own.fen, moves: card.own.moves,
                accept: card.own.accept, playerFirst: !!card.own.playerFirst,
                rating: 0, themes: [], from: card.own.from };
@@ -75651,8 +75789,14 @@ window.Mistakes = (function () {
   }
 
   function due() {
+    // Primero lo que lleva más retraso para su plazo. Ordenar por caja dejaba
+    // siempre delante los fallos recientes, y los demás no se superaban nunca.
+    var now = Date.parse(today());
+    var late = function (c) {
+      return ((now - Date.parse(c.due)) / 864e5 + 1) / INTERVALS[Math.min(c.box, INTERVALS.length - 1)];
+    };
     return st().cards.filter(function (c) { return c.due <= today(); })
-      .sort(function (a, b) { return a.box - b.box || (a.due < b.due ? -1 : 1); });
+      .sort(function (a, b) { return late(b) - late(a) || b.box - a.box; });
   }
 
   /** Apunta un intento. Devuelve la frase para el jugador. */
@@ -75686,15 +75830,19 @@ window.Mistakes = (function () {
   }
 
   /** Modo para play.js. Sin nada pendiente es repaso libre: ahí acertar no
-   *  adelanta el calendario, pero fallar sí lo devuelve al principio. */
-  function mode() {
-    var free = !due().length;
-    var queue = shuffle((free ? st().cards.slice() : due()).slice(0, SESSION));
+   *  adelanta el calendario, pero fallar sí lo devuelve al principio. Con
+   *  `gameId`, solo los errores de esa partida. */
+  function mode(gameId) {
+    var free = !!gameId || !due().length;
+    var pool = gameId ? st().cards.filter(function (c) { return c.own && String(c.own.game) === gameId; })
+      : free ? st().cards.slice() : due();
+    var queue = shuffle(pool.slice(0, SESSION));
     var total = queue.length, done = 0, ok = 0;
     var current = null, playing = false;
 
     return {
-      id: "mistakes", title: free ? "Repaso libre" : "Tus errores",
+      id: "mistakes", title: gameId ? "Errores de la partida" : free ? "Repaso libre" : "Tus errores",
+      backTo: gameId ? "#/informe/" + gameId : "#/",
       subtitle: "Hasta que salgan solos",
       allowRetry: true, allowHint: true, autoNext: false,
       lives: 0, timed: 0, affectsRating: false, countsOnLeave: true,
@@ -76052,7 +76200,7 @@ window.Modes = (function () {
           state.streak = 0;
           state.lives--;
         }
-        window.Store.record(res.puzzle, res.clean);
+        window.Store.record(res.puzzle, res.clean, res.timeout);
         return { over: state.lives <= 0 };
       },
 
@@ -76181,8 +76329,10 @@ window.Modes = (function () {
   /** Con qué se llenan los que quedan: primero lo que ya fallaste y hoy toca,
    *  luego motivos flojos y el resto a tu nivel. */
   function dailyPlan(left) {
-    var due = Math.min(window.Mistakes.due().length, Math.min(6, left));
-    var weak = weakPool().length ? Math.min(3, left - due) : 0;
+    // si se acumulan repasos, ocupan más sitio y entran menos puzzles nuevos
+    var late = window.Mistakes.due().length;
+    var due = Math.min(late, late > 20 ? 12 : late > 10 ? 9 : 6, left);
+    var weak = weakPool().length ? Math.min(late > 10 ? 1 : 3, left - due) : 0;
     return { due: due, weak: weak, rated: left - due - weak };
   }
 
@@ -76200,11 +76350,11 @@ window.Modes = (function () {
    * dejar a medias y seguir más tarde: cuenta los puzzles hechos hoy.
    */
   function daily() {
-    if (dailyState().done >= DAILY) {   // ya terminada: otra vuelta, sin perder la de hoy
-      window.Store.state.daily.done = 0;
-      window.Store.state.daily.ok = 0;
-    }
-    var d = window.Store.state.daily;
+    // ya terminada: otra vuelta con su propia cuenta, que no toca la de hoy
+    var extra = dailyState().done >= DAILY ? { done: 0, ok: 0, rounds: 0 } : null;
+    // se pregunta cada vez: la sesión puede seguir abierta al cambiar de día
+    var today = function () { dailyState(); return extra || window.Store.state.daily; };
+    var d = today();
     var exclude = exclusions();
     var plan = dailyPlan(DAILY - d.done);
     var due = window.Mistakes.due().slice(0, plan.due);
@@ -76240,6 +76390,7 @@ window.Modes = (function () {
       },
 
       result: function (res) {
+        d = today();
         d.done++;
         playing = false;
         if (res.clean) d.ok++;
@@ -76270,9 +76421,9 @@ window.Modes = (function () {
 
       finish: function () {
         return {
-          headline: "Sesión de hoy, hecha",
+          headline: extra ? "Otra vuelta, hecha" : d.done >= DAILY ? "Sesión de hoy, hecha" : "Hasta aquí",
           score: d.ok,
-          rows: [["A la primera", d.ok + " de " + DAILY],
+          rows: [["A la primera", d.ok + " de " + d.done],
                  ["Rating", window.Store.state.rating + " (" + (window.Store.state.rating >= start ? "+" : "−") +
                    Math.abs(window.Store.state.rating - start) + ")"],
                  ["Días seguidos", window.Store.streak()],
@@ -76941,7 +77092,22 @@ window.Table = (function () {
     return null;
   }
 
-  return { create: create, build: build, movesHtml: movesHtml, centerMove: centerMove, ending: ending };
+  /** Qué le pasa a un FEN que chess.js da por bueno pero no es una posición de
+   *  verdad (el motor se cae con ellas). null si está bien. */
+  function badFen(fen) {
+    var g = new window.Chess();
+    if (!g.validate_fen(fen).valid || !g.load(fen)) return "Ese FEN no es válido.";
+    var board = fen.split(" ")[0], rows = board.split("/");
+    if (board.replace(/[^K]/g, "").length !== 1 || board.replace(/[^k]/g, "").length !== 1) return "Tiene que haber un rey de cada color.";
+    if (/p/i.test(rows[0] + rows[7])) return "No puede haber peones en la primera ni en la última fila.";
+    var f = fen.split(" ");
+    f[1] = f[1] === "w" ? "b" : "w";
+    f[3] = "-";
+    if (new window.Chess(f.join(" ")).in_check()) return "El bando que no mueve está en jaque: revisa a quién le toca.";
+    return null;
+  }
+
+  return { badFen: badFen, create: create, build: build, movesHtml: movesHtml, centerMove: centerMove, ending: ending };
 })();
 
 </script>
@@ -77132,6 +77298,10 @@ window.Analysis = (function () {
       else table.load(p.fen, line, i);
     }
 
+    function playHere() {
+      window.Games.setupFrom({ fen: table.nodes[table.at].fen, name: "Posición del análisis" });
+    }
+
     // --- controles --------------------------------------------------------
 
     var acts = [];
@@ -77139,8 +77309,11 @@ window.Analysis = (function () {
       if (Object.keys(game.marks).length) acts.push('<button class="btn ghost" data-a="prev-error">‹ Error</button>',
                 '<button class="btn ghost" data-a="next-error">Error ›</button>');
       acts.push('<button class="btn ghost" data-a="return" hidden>Volver a la partida</button>');
+      if (p.practice) acts.push('<button class="btn primary" data-a="practice">Practicar ' + p.practice + "</button>");
+      $('[data-a="flip"]').insertAdjacentHTML("beforebegin", '<button class="icon-btn" data-a="menu" aria-label="Más opciones">⋯</button>');
+    } else {
+        acts.push('<button class="btn primary" data-a="play">Jugar desde aquí</button>');
     }
-    acts.push('<button class="btn ' + (game ? "ghost" : "primary") + '" data-a="play">' + (game ? "Jugar aquí" : "Jugar desde aquí") + "</button>");
     if (!layer && !game) acts.push('<button class="btn ghost" data-a="load">Cargar</button>');
     $(".actions").innerHTML = acts.join("");
 
@@ -77165,7 +77338,9 @@ window.Analysis = (function () {
         case "next-error": jump(1); break;
         case "return": backToGame(Math.min(table.at, line.length)); break;
         case "load": window.location.hash = "#/importar"; break;
-        case "play": window.Games.setupFrom({ fen: table.nodes[table.at].fen, name: "Posición del análisis" }); break;
+        case "practice": p.onPractice(); break;
+        case "menu": p.onMenu(playHere); break;
+        case "play": playHere(); break;
       }
     });
     document.addEventListener("keydown", self.onKey = function (ev) {
@@ -77192,10 +77367,7 @@ window.Analysis = (function () {
     if (o.layer) o.box.remove();
   }
 
-  /** Deja de calcular la posición actual (se retoma al moverse por la partida). */
-  function pause() { if (open && open.task) open.task.cancel(); }
-
-  return { start: start, close: close, pause: pause, get active() { return !!open; }, get table() { return open && open.table; } };
+  return { start: start, close: close, get active() { return !!open; }, get table() { return open && open.table; } };
 })();
 
 </script>
@@ -77226,7 +77398,11 @@ window.Games = (function () {
     var same = st().games.filter(function (g) {
       return g.moves === record.moves && g.w === record.w && g.b === record.b && g.src !== "máquina";
     })[0];
-    if (same) return same;
+    if (same) {   // vuelta a traer, quizá para corregir de qué lado se jugaba
+      same.me = record.me;
+      window.Store.save();
+      return same;
+    }
     while (gameById(record.id)) record.id++;
     st().games.unshift(record);
     st().games = st().games.slice(0, HISTORY);
@@ -77465,11 +77641,22 @@ window.Games = (function () {
       save();
       if (checkEnd()) return;
       var prev = table.nodes[table.nodes.length - 2].fen;
-      if (!g.coach || !before || before.fen !== prev || before.line.pv[0] === n.uci) { theirTurn(); return; }
-
+      if (!g.coach) { theirTurn(); return; }
       phase = "busy";
       table.sync();
-      var had = window.Engine.winPct(window.Engine.score(before.line));
+      if (before && before.fen === prev) { check(n, prev, before.line); return; }
+      // se ha movido antes de que el motor acabara de mirar: es justo cuando
+      // más se falla, así que se mira ahora
+      run(window.Engine.analyse(prev, { depth: 12, movetime: 500 })).then(function (res) {
+        if (!alive() || phase !== "busy") return;
+        if (res && res.lines.length) check(n, prev, res.lines[0]); else theirTurn();
+      });
+    }
+
+    /** Si la jugada tira mucho de lo que había, se avisa antes de que conteste el rival. */
+    function check(n, prev, line) {
+      if (line.pv[0] === n.uci) { theirTurn(); return; }
+      var had = window.Engine.winPct(window.Engine.score(line));
       run(window.Engine.analyse(n.fen, { depth: 12, movetime: 500 })).then(function (res) {
         if (!alive() || phase !== "busy") return;
         var now = res && res.lines.length ? 100 - window.Engine.winPct(window.Engine.score(res.lines[0])) : had;
@@ -77645,6 +77832,15 @@ window.Games = (function () {
    */
   var OPENING = 10;   // medias jugadas: tan pronto, una imprecisión es más gusto que error
 
+  /** Con la partida ganada la probabilidad apenas se mueve, y dejarse la dama o
+   *  un mate en uno salía como buena jugada. Aquí se mira aparte. */
+  function wasted(had, now) {
+    var mateIn = had > 9500 ? 10000 - had : 0;
+    if (mateIn) return now > 9500 || mateIn > 4 ? null : mateIn <= 2 ? "mistake" : "slip";
+    if (had < 0 || had > 3000) return null;
+    return had - now >= 700 ? "mistake" : had - now >= 350 ? "slip" : null;
+  }
+
   function judge(ev, sides, base) {
     var marks = {}, acc = { w: [], b: [] };
     for (var i = (base || 0) + 1; i < ev.length; i++) {
@@ -77652,6 +77848,8 @@ window.Games = (function () {
       var drop = window.Engine.winPct(sign * ev[i - 1]) - window.Engine.winPct(sign * ev[i]);
       acc[sides[i]].push(moveAccuracy(drop));
       var v = verdict(drop);
+      var spoiled = v ? null : wasted(sign * ev[i - 1], sign * ev[i]);
+      if (spoiled) { v = spoiled; acc[sides[i]][acc[sides[i]].length - 1] = v === "mistake" ? 40 : 70; }
       if (v && !(v === "slip" && i <= OPENING)) marks[i] = v;
     }
     var mean = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 100; };
@@ -77674,7 +77872,9 @@ window.Games = (function () {
     // Dos vueltas: una rápida por todas las posiciones y otra, con más tiempo,
     // solo por las que parecen un error. Con la rápida sola, el vaivén normal
     // de la nota tachaba de imprecisas jugadas de libro.
-    var ev = [], best = [], i = 0, doubts = null, total = nodes.length;
+    // lo ya mirado se guarda: si se sale a medias, se sigue desde ahí
+    var half = g.half || { ev: [], best: [] };
+    var ev = half.ev, best = half.best, i = Math.min(ev.length, best.length), doubts = null, total = nodes.length;
     (function step() {
       if (me.cancelled) return;
       if (doubts === null && i >= nodes.length) {
@@ -77686,6 +77886,7 @@ window.Games = (function () {
       if (doubts && !doubts.length) {
         g.ev = ev;
         g.best = best.join(" ");
+        delete g.half;
         reporting = null;
         g.acc = judge(ev, sidesOf(nodes), g.base).acc;
         window.Store.save();
@@ -77693,6 +77894,7 @@ window.Games = (function () {
         return;
       }
       var at = doubts ? doubts.shift() : i++;
+      if (!doubts && at && at % 6 === 0) { g.half = half; window.Store.save(); }
       var pct = (doubts ? total - (doubts.length + 1) * 3 : at) / total * 100;
       root.querySelector(".working-num").textContent = Math.round(pct) + " %";
       root.querySelector(".bar-fill").style.width = pct + "%";
@@ -77701,7 +77903,8 @@ window.Games = (function () {
       if (game.game_over()) {
         ev[at] = game.in_checkmate() ? -side * 10000 : 0; best[at] = "-"; step(); return;
       }
-      me.task = window.Engine.analyse(nodes[at].fen, doubts ? { depth: 20, movetime: 1000 } : { depth: 15, movetime: 300 });
+      me.task = window.Engine.analyse(nodes[at].fen, doubts ? { depth: 17, movetime: 4000, fresh: true }
+        : { depth: 13, movetime: 1500, fresh: true });
       me.task.promise.then(function (res) {
         if (me.cancelled) return;
         if (!res || !res.lines.length) {
@@ -77740,9 +77943,17 @@ window.Games = (function () {
           var prev = nodes[i - 1].fen;
           var bestSan = window.Notation.san(window.Explain.uciMove(new window.Chess(prev), pv[0]).san);
           if (!j.marks[i]) {
-            return pv[0] === nodes[i].uci ? "<b>La mejor.</b>" : "Buena jugada. El motor prefería " + bestSan + ".";
+            if (pv[0] === nodes[i].uci) return "<b>La mejor.</b>";
+            var s = sides[i] === "w" ? 1 : -1;
+            var drop = window.Engine.winPct(s * g.ev[i - 1]) - window.Engine.winPct(s * g.ev[i]);
+            return (drop < 2 ? "Buena jugada. El motor prefería " : "Se puede jugar, aunque era mejor ") + bestSan + ".";
           }
           var side = sides[i] === "w" ? 1 : -1;
+          var had = side * g.ev[i - 1];
+          if (had > 9500 && -side * g.ev[i] > -9500) {
+            return '<b class="' + j.marks[i] + '">' + WORD[j.marks[i]] + ".</b> Había mate" +
+              (had === 9999 ? ": " : " en " + (10000 - had) + ", empezando por ") + bestSan + ".";
+          }
           var cp = -side * g.ev[i];
           var why = best[i] === "-" ? null : window.Explain.why(prev, nodes[i].uci, {
             pv: best[i].split(","), cp: cp, mate: cp > 9500 ? 10000 - cp : null
@@ -77751,20 +77962,34 @@ window.Games = (function () {
             (why ? esc(why.text) + " " : "") + "Era mejor " + bestSan + ".";
         }
       },
+      practice: toSave.length, onPractice: function () {
+        // se guardan ya, y se entra a practicarlos; afinar las soluciones se
+        // hace al salir cada uno (Mistakes.refine)
+        toSave.forEach(function (e) { if (!window.Mistakes.has(e)) window.Mistakes.addOwn(e); });
+        window.location.hash = "#/errores/" + g.id;
+      },
+      onMenu: function (playHere) { menu(root, g, playHere); },
       onExit: function () { window.location.hash = "#/partidas"; }
     });
+  }
 
-    if (!toSave.length) return;
-    var fresh = toSave.filter(function (e) { return !window.Mistakes.has(e); });
-    var btn = document.createElement("button");
-    btn.className = "btn primary wide save-errors";
-    var label = function (n) {
-      return n ? (n === 1 ? "Practicar este error" : "Practicar estos " + n + " errores") : "Errores guardados ✓";
+  function menu(root, g, playHere) {
+    var side = function (me) {
+      return function () { g.me = me; window.Store.save(); showReport(root, g); };
     };
-    btn.textContent = label(fresh.length);
-    btn.disabled = !fresh.length;
-    btn.addEventListener("click", function () { saveErrors(fresh, btn, label); });
-    root.querySelector(".play-foot").appendChild(btn);
+    var opts = [["Jugar desde esta posición", playHere]];
+    if (g.src !== "máquina") {
+      if (g.me !== "w") opts.push(["Yo llevaba las blancas", side("w")]);
+      if (g.me !== "b") opts.push(["Yo llevaba las negras", side("b")]);
+    }
+    opts.push(["Borrar esta partida", function () {
+      ui().ask("Se borrará la partida y su informe. Los errores que ya practicas se quedan.", "Borrar", function () {
+        st().games.splice(st().games.indexOf(g), 1);
+        window.Store.save();
+        window.location.hash = "#/partidas";
+      });
+    }, true]);
+    ui().choose(opts);
   }
 
   function summary(j, sides, g) {
@@ -77792,7 +78017,7 @@ window.Games = (function () {
     }).map(function (i) {
       var rival = g.me === "w" ? g.b : g.w;
       var move = best[i - 1].split(",")[0];
-      var own = { accept: [move], from: "Tu partida contra " + rival };
+      var own = { accept: [move], game: g.id, from: "Tu partida contra " + rival };
       // como en los puzzles: se parte de la jugada anterior del rival, si la hay
       if (i >= 2) { own.fen = nodes[i - 2].fen; own.moves = [nodes[i - 1].uci, move]; }
       else { own.fen = nodes[i - 1].fen; own.moves = [move]; own.playerFirst = true; }
@@ -77800,46 +78025,17 @@ window.Games = (function () {
     });
   }
 
-  /** Antes de guardarlos se mira cada uno con calma: si varias jugadas eran
-   *  igual de buenas, el puzzle tiene que darlas todas por válidas. */
-  function saveErrors(list, btn, label) {
-    var job = reporting = { cancelled: false, task: null };
-    var i = 0;
-    btn.disabled = true;
-    window.Analysis.pause();   // el motor es uno: que no espere a que acabe de pensar la posición
-    (function step() {
-      if (job.cancelled) return;
-      if (i >= list.length) { reporting = null; btn.textContent = label(0); return; }
-      btn.textContent = "Preparando " + (i + 1) + " de " + list.length + "…";
-      var own = list[i];
-      var game = new window.Chess(own.fen);
-      if (!own.playerFirst) window.Explain.uciMove(game, own.moves[0]);
-      job.task = window.Engine.analyse(game.fen(), { depth: 18, movetime: 1200, multipv: 4 });
-      job.task.promise.then(function (res) {
-        if (job.cancelled) return;
-        if (res && res.lines.length) {
-          var top = window.Engine.winPct(window.Engine.score(res.lines[0]));
-          own.moves[own.moves.length - 1] = res.lines[0].pv[0];
-          own.accept = res.lines.filter(function (l) {
-            return top - window.Engine.winPct(window.Engine.score(l)) < 5;
-          }).map(function (l) { return l.pv[0]; });
-        }
-        window.Mistakes.addOwn(own);
-        i++;
-        step();
-      });
-    })();
-  }
-
   // --- importar ---------------------------------------------------------------
 
   /** PGN (también en castellano) -> registro de partida. Lanza si no se entiende. */
   function fromPgn(pgn, extra) {
     var game = new window.Chess();
-    if (!game.load_pgn(pgn, { sloppy: true }) &&
-        !game.load_pgn(window.Notation.toEnglish(pgn), { sloppy: true })) {
-      throw new Error("No se entiende el PGN.");
+    pgn = window.Notation.tidy(pgn);
+    var english = window.Notation.toEnglish(pgn);
+    if (!game.load_pgn(pgn, { sloppy: true }) && !game.load_pgn(english, { sloppy: true })) {
+      throw new Error(firstBad(english));
     }
+    if (game.header().FEN && window.Table.badFen(game.header().FEN)) throw new Error(window.Table.badFen(game.header().FEN));
     var h = game.header();
     var moves = game.history({ verbose: true }).map(function (m) { return m.from + m.to + (m.promotion || ""); });
     if (!moves.length) throw new Error("El PGN no trae jugadas.");
@@ -77849,6 +78045,20 @@ window.Games = (function () {
     };
     for (var k in extra) rec[k] = extra[k];
     return rec;
+  }
+
+  /** Dónde se atasca un PGN que no se entiende, para poder corregirlo. */
+  function firstBad(pgn) {
+    var game = new window.Chess(), n = 0, bad = "";
+    pgn.replace(/\[[^\]]*\]/g, " ").replace(/\{[^}]*\}/g, " ").replace(/\([^()]*\)/g, " ")
+      .replace(/\d+\.+/g, " ").replace(/\$\d+/g, " ").split(/\s+/).filter(Boolean).some(function (t) {
+        if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)) return true;
+        if (game.move(t, { sloppy: true })) { n++; return false; }
+        bad = t;
+        return true;
+      });
+    return n && bad ? "No se puede jugar «" + window.Notation.san(bad) + "» en la jugada " + (Math.floor(n / 2) + 1) +
+      (n % 2 ? " de las negras." : " de las blancas.") : "No se entiende el PGN.";
   }
 
   function same(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
@@ -77972,10 +78182,7 @@ window.Games = (function () {
       if (/^([rnbqkpRNBQKP1-8]+\/){7}/.test(text)) {
         var fen = text.split(/\s+/);
         fen = fen.concat(["w", "-", "-", "0", "1"].slice(fen.length - 1)).slice(0, 6).join(" ");
-        if (!new window.Chess().validate_fen(fen).valid || !new window.Chess().load(fen)) {
-          error.textContent = "Ese FEN no es válido.";
-          return;
-        }
+        if (window.Table.badFen(fen)) { error.textContent = window.Table.badFen(fen); return; }
         openFen(fen);
         return;
       }
@@ -78030,6 +78237,7 @@ window.Play = (function () {
   var hintTimers = [];     // pistas que llegan solas si el jugador se atasca
   var hintLevel = 0;       // 0 sin pista, 1 parpadea la pieza, 2 también el destino
   var why = null;          // última jugada equivocada: { task, before, uci, res } para explicarla
+  var timedOut = false;    // el puzzle se ha perdido por tiempo, no por una jugada
   var showing = null;      // temporizadores de la refutación que se está enseñando
   var hintPly = -1;        // jugada para la que ya corre la cuenta de las pistas
 
@@ -78180,6 +78388,7 @@ window.Play = (function () {
   function onPuzzleLoad(puzzle, color) {
     planFor = null;
     counted = false;
+    timedOut = false;
     forgetWhy();
     lastOutcome = {};
     stopHints();
@@ -78373,7 +78582,7 @@ window.Play = (function () {
   function onRevealed(puzzle) {
     stopPuzzleClock();
     counted = true;
-    var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true }) || {};
+    var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true, timeout: timedOut }) || {};
     lastOutcome = outcome;
     renderHud();
     if (outcome.over) { finish(mode.finish ? mode.finish() : {}); return; }
@@ -78556,6 +78765,7 @@ window.Play = (function () {
     if (puzzle.from) {
       els.info.innerHTML = '<div class="chips"><span class="chip">' +
         window.App.ui.esc(puzzle.from) + "</span></div>";
+      tellSolution(puzzle);
       return;
     }
     var interesting = window.THEMES.ranked(puzzle.themes).slice(0, 3);
@@ -78566,6 +78776,25 @@ window.Play = (function () {
         return '<span class="chip">' + window.THEMES.name(t) + "</span>";
       }).join("") + '<span class="chip muted">' + puzzle.rating + "</span></div>" +
       '<p class="theme-desc">' + window.THEMES.desc(interesting[0]) + "</p>";
+    tellSolution(puzzle);
+  }
+
+  /** Encima de la definición del motivo, por qué funciona en ESTA posición. El
+   *  motor sigue la línea un poco más, para no contar piezas que se recuperan. */
+  function tellSolution(puzzle) {
+    var show = function (told) {
+      if (!told || !player || player.puzzle !== puzzle || !player.solved || !els.info.isConnected) return false;
+      var chips = els.info.querySelector(".chips");
+      if (!chips || els.info.querySelector(".why-text")) return false;
+      chips.insertAdjacentHTML("afterend", '<p class="why-text">' + told.text + "</p>");
+      return true;
+    };
+    var game = new window.Chess(puzzle.fen);
+    puzzle.moves.forEach(function (uci) { window.Explain.uciMove(game, uci); });
+    if (game.game_over() || !window.Engine.available) { show(window.Explain.solution(puzzle, null)); return; }
+    window.Engine.analyse(game.fen(), { depth: 14, movetime: 500 }).promise.then(function (res) {
+      show(window.Explain.solution(puzzle, res && res.lines[0]));
+    });
   }
 
   function setStatus(text, kind) {
@@ -78605,6 +78834,7 @@ window.Play = (function () {
       renderHud();
       if (puzzleSecondsLeft <= 0) {
         stopPuzzleClock();
+        timedOut = !player.failedHere;
         player.fail();
       }
     }, 1000);
@@ -78937,6 +79167,27 @@ window.App = (function () {
     window.addEventListener("hashchange", close);
     document.body.appendChild(box);
     box.querySelector("button:last-child").focus();
+  }
+
+  /** Menú de opciones: [[texto, función, ¿peligrosa?]]. */
+  function choose(options) {
+    var box = document.createElement("div");
+    box.className = "gameover ask";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.innerHTML = '<div class="gameover-card"><div class="gameover-actions">' + options.map(function (o, i) {
+      return '<button class="btn ' + (o[2] ? "danger" : "ghost") + ' wide" data-i="' + i + '">' + esc(o[0]) + "</button>";
+    }).join("") + '<button class="btn ghost wide">Cancelar</button></div></div>';
+    var close = function () { box.remove(); window.removeEventListener("hashchange", close); };
+    box.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("button");
+      if (ev.target !== box && !btn) return;
+      close();
+      if (btn && btn.hasAttribute("data-i")) options[+btn.getAttribute("data-i")][1]();
+    });
+    window.addEventListener("hashchange", close);
+    document.body.appendChild(box);
+    box.querySelector("button").focus();
   }
 
   // --- aperturas ---------------------------------------------------------
@@ -79730,7 +79981,7 @@ window.App = (function () {
     var parts = route.replace(/^#\/?/, "").split("/");
     switch (parts[0]) {
       case "hoy": return window.Modes.daily();
-      case "errores": return window.Mistakes.mode();
+      case "errores": return window.Mistakes.mode(parts[1]);
       case "clasificado": return window.Modes.rated();
       case "supervivencia": return window.Modes.survival();
       case "contrarreloj":
@@ -79819,6 +80070,17 @@ window.App = (function () {
 
     window.addEventListener("hashchange", route);
     route();
+
+    // La app instalada se queda en memoria días: al volver, lo de «hoy» en las
+    // pantallas principales tiene que ser lo de hoy.
+    var shownDay = window.Store.todayKey();
+    var newDay = function () {
+      if (document.hidden || shownDay === window.Store.todayKey()) return;
+      shownDay = window.Store.todayKey();
+      if (root.classList.contains("screen-home")) route();
+    };
+    document.addEventListener("visibilitychange", newDay);
+    window.setInterval(newDay, 60000);
     document.body.classList.remove("loading");
   }
 
@@ -79827,7 +80089,7 @@ window.App = (function () {
     // piezas de interfaz que usan las pantallas de js/games.js
     ui: { esc: esc, screen: screen, on: on, wireNav: wireNav, backHeader: backHeader, modeCard: modeCard,
           homeHead: homeHead, tabs: tabs, wireHome: wireHome, toggle: toggle, wireToggles: wireToggles,
-          mark: mark, ask: ask }
+          mark: mark, ask: ask, choose: choose }
   };
 })();
 
@@ -79841,8 +80103,8 @@ document.addEventListener("DOMContentLoaded", window.App.boot);
  * Versión mostrada en Ajustes. La rellena tools/publicar.sh: sube el último
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
-window.APP_VERSION = "2.0.0";
-window.APP_COMMIT = "562b95d";
+window.APP_VERSION = "2.0.1";
+window.APP_COMMIT = "6620ab1";
 
 </script>
 

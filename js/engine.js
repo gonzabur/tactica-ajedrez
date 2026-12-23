@@ -18,7 +18,8 @@ window.Engine = (function () {
   var alive = false;      // ya ha contestado alguna vez
   var queue = [];
   var job = null;
-  var watchdog = null;
+  var deadline = null;
+  var crashes = 0;        // seguidas, sin un solo análisis bueno entre medias
 
   function makeWorker() {
     var inline = window.ENGINE_INLINE;
@@ -34,14 +35,29 @@ window.Engine = (function () {
   function boot() {
     if (worker || broken) return;
     try { worker = makeWorker(); } catch (e) { fail(); return; }
-    worker.onerror = function () { if (!alive) fail(); };
+    worker.onerror = crash;
     worker.onmessage = onLine;
-    watchdog = window.setTimeout(function () { if (!alive) fail(); }, START_TIMEOUT);
     send("uci");
     send("setoption name Contempt value 0");   // si no, infla la nota de quien mueve
   }
 
   function send(cmd) { worker.postMessage(cmd); }
+
+  /** El motor se ha caído o no contesta: se arranca otro y se repite el encargo
+   *  una vez. Si vuelve a caer, ese encargo se da por imposible y se sigue. */
+  function crash() {
+    window.clearTimeout(deadline);
+    if (worker) { worker.terminate(); worker = null; }
+    alive = false;
+    if (++crashes > 3) { fail(); return; }
+    var j = job;
+    job = null;
+    if (j) {
+      if (j.cancelled || j.retried) j.resolve(null);
+      else { j.retried = true; j.lines = []; j.depth = 0; queue.unshift(j); }
+    }
+    if (queue.length) { boot(); pump(); }
+  }
 
   /** Sin motor la app sigue: quien espere un análisis recibe null. */
   function fail() {
@@ -55,11 +71,13 @@ window.Engine = (function () {
 
   function onLine(ev) {
     var text = String(ev.data);
-    if (!alive) { alive = true; window.clearTimeout(watchdog); }
+    alive = true;
     if (!job) return;
     if (text.indexOf("bestmove") === 0) {
       var done = job;
       job = null;
+      crashes = 0;
+      window.clearTimeout(deadline);
       done.resolve(done.cancelled ? null : result(done));
       pump();
       return;
@@ -86,8 +104,11 @@ window.Engine = (function () {
   function result(j) { return { depth: j.depth, lines: j.lines.filter(Boolean) }; }
 
   function pump() {
-    if (job || !queue.length) return;
+    if (job || !queue.length || !worker) return;
     job = queue.shift();
+    deadline = window.setTimeout(crash, (alive ? 0 : START_TIMEOUT) + (job.movetime || 10000) + 8000);
+    // sin restos de otros análisis, la misma posición da siempre la misma nota
+    if (job.fresh) send("setoption name Clear Hash");
     send("setoption name MultiPV value " + job.multipv);
     send("position fen " + job.fen);
     send("go depth " + job.maxDepth + (job.movetime ? " movetime " + job.movetime : ""));
@@ -102,7 +123,7 @@ window.Engine = (function () {
     opts = opts || {};
     var j = {
       fen: fen, multipv: opts.multipv || 1, maxDepth: opts.depth || 16,
-      movetime: opts.movetime || 0, onInfo: opts.onInfo, lines: [], depth: 0
+      movetime: opts.movetime || 0, fresh: opts.fresh, onInfo: opts.onInfo, lines: [], depth: 0
     };
     var promise = new Promise(function (resolve) { j.resolve = resolve; });
     boot();

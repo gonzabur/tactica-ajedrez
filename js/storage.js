@@ -42,7 +42,7 @@ window.Store = (function () {
     // errores por repasar (js/mistakes.js): [{ id, i | own, box, due }]
     mistakes: { cards: [], mastered: 0 },
     // sesión de hoy (Modes.daily)
-    daily: { day: "", done: 0, ok: 0, rounds: 0 },
+    daily: { day: "", done: 0, ok: 0, rounds: 0 },   // solo la primera del día; las extra no se guardan
     // partidas (js/games.js): la que está a medias y las terminadas
     game: null,
     games: [],
@@ -122,7 +122,7 @@ window.Store = (function () {
   }
 
   /** Registra el resultado de un puzzle en las estadísticas globales. */
-  function record(puzzle, ok) {
+  function record(puzzle, ok, timeout) {
     var s = state.stats;
     if (ok) s.solved++; else s.failed++;
 
@@ -132,7 +132,8 @@ window.Store = (function () {
       if (ok) entry.ok++; else entry.ko++;
     }
 
-    if (!ok && window.Mistakes) window.Mistakes.add(puzzle);
+    // quedarse sin tiempo no es no saberlo: no va al mazo
+    if (!ok && !timeout && window.Mistakes) window.Mistakes.add(puzzle);
     countToday();
     markSeen(puzzle.index);
     save();

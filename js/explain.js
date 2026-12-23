@@ -110,9 +110,92 @@ window.Explain = (function () {
         : rival <= -60 ? "Quedas algo mejor, pero la posición daba para más."
         : rival < 60 ? "No pierdes nada, pero la ocasión se escapa: queda igualado."
         : rival < 300 ? "El rival queda mejor." : "El rival se queda con la partida ganada.") + " La respuesta es " + replySan + ".",
-      moves: line.pv.slice(0, 1)
+      moves: line.pv.slice(0, 3)   // sin pérdida clara, ayuda ver cómo sigue
     };
   }
 
-  return { why: why, uciMove: uciMove, numbered: numbered };
+  /** Qué pieza movida ataca qué: ["k","q"]. Para nombrar las dos víctimas de una horquilla. */
+  function targets(game, from) {
+    var f = game.fen().split(" ");
+    f[1] = f[1] === "w" ? "b" : "w";
+    f[3] = "-";
+    var me = game.get(from), g = new window.Chess(f.join(" "));
+    var out = g.moves({ verbose: true }).filter(function (m) {
+      return m.from === from && m.captured && VALUE[m.captured] > 1;
+    }).map(function (m) { return m.captured; });
+    // el jaque se mira aparte: comerse el rey no es una jugada
+    if (game.in_check()) {
+      var alone = new window.Chess();
+      alone.clear();
+      game.board().forEach(function (row, r) {
+        row.forEach(function (p, c) {
+          var sq = "abcdefgh"[c] + (8 - r);
+          // solo la pieza movida puede dar el jaque: se quitan las demás propias salvo peones y rey
+          if (p && (p.color !== me.color || sq === from || p.type === "k")) alone.put(p, sq);
+        });
+      });
+      var a = alone.fen().split(" ");
+      a[1] = game.turn();
+      if (new window.Chess(a.join(" ")).in_check()) out.unshift("k");
+    }
+    return out;
+  }
+
+  var THE = { k: "al rey", q: "a la dama", r: "a la torre", b: "al alfil", n: "al caballo", p: "al peón" };
+  var MOVER = { p: "El peón", n: "El caballo", b: "El alfil", r: "La torre", q: "La dama", k: "El rey" };
+
+  /**
+   * Por qué funciona la solución de un puzzle: qué se gana y con qué idea.
+   * `next` es la mejor línea del motor desde el final, para no cantar como
+   * ganada una pieza que el rival recupera a la siguiente. Devuelve null si no
+   * hay nada seguro que decir.
+   */
+  function solution(puzzle, next) {
+    var game = new window.Chess(puzzle.fen);
+    var at = puzzle.playerFirst ? 0 : 1;
+    if (at) uciMove(game, puzzle.moves[0]);
+    var before = game.fen(), me = game.turn();
+    var first = uciMove(game, puzzle.moves[at]);
+    if (!first) return null;
+    var lead = numbered(before, first.san), idea = "";
+    if (puzzle.themes.indexOf("fork") !== -1) {
+      var hit = targets(game, first.to);
+      if (hit.length > 1) idea = " " + MOVER[game.get(first.to).type] + " ataca a la vez " + (hit[0] === hit[1] ? "a dos " + MANY[hit[0]] : THE[hit[0]] + " y " + THE[hit[1]]) + ".";
+    }
+    var lost = [], won = first.captured ? [first.captured] : [], crowned = !!first.promotion;
+    var rest = puzzle.moves.slice(at + 1), end = rest.length;
+    var all = rest.concat(next ? next.pv.slice(0, 6) : []);
+    var best = null;
+    var weigh = function () {
+      var net = cancel(lost, won);
+      net.gain = worth(net.won) - worth(net.lost) + (crowned ? 8 : 0);
+      if (!best || net.gain < best.gain) best = net;
+    };
+    for (var i = 0; i <= all.length; i++) {
+      if (game.in_checkmate()) {
+        if (game.turn() === me) return null;
+        var n = Math.floor(i / 2) + 1;
+        return { text: (n === 1 ? lead + " es mate." : lead + " fuerza el mate en " + n + ".") + (n === 1 ? "" : idea) };
+      }
+      // la cuenta se cierra con la contestación del rival, nunca a medio cambio
+      if (i >= end && (i - end) % 2 === (next ? 1 : 0)) weigh();
+      var m = all[i] && uciMove(game, all[i]);
+      if (!m) break;
+      if (m.captured) (m.color === me ? won : lost).push(m.captured);
+      if (m.promotion && m.color === me) crowned = true;
+    }
+    if (next && next.mate !== null && next.mate < 0) return { text: lead + " lleva a un mate imparable." + idea };
+    var mine = next ? -window.Engine.score(next) : null;
+    if (!best || best.gain < 1) {
+      if (mine === null) return idea ? { text: lead + "." + idea } : null;
+      return { text: lead + (mine >= 300 ? " deja la partida ganada" : mine >= 80 ? " deja ventaja"
+        : mine > -80 ? " salva la partida: queda igualada" : " es lo que más resiste") +
+        (Math.abs(mine) >= 80 ? " (" + window.Engine.label(mine) + ")." : ".") + idea };
+    }
+    if (crowned && worth(best.won) < 3) return { text: lead + ": el peón corona." + idea };
+    return { text: lead + (mine !== null && mine < 100 ? " recupera " : " gana ") + (list(best.won) || "material") +
+      (best.lost.length ? " a cambio de " + list(best.lost) : "") + "." + idea };
+  }
+
+  return { solution: solution, why: why, uciMove: uciMove, numbered: numbered };
 })();

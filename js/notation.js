@@ -21,6 +21,13 @@ window.Notation = (function () {
       .replace(/([a-h][18]=)([QRBN])/g, function (_, before, piece) { return before + ES[piece]; });
   }
 
+  /** Rarezas de los PGN copiados de cualquier sitio: 0-0 con ceros, ++, figuritas. */
+  function tidy(pgn) {
+    var FIG = { "♔": "K", "♕": "Q", "♖": "R", "♗": "B", "♘": "N", "♙": "", "♚": "K", "♛": "Q", "♜": "R", "♝": "B", "♞": "N", "♟": "" };
+    return pgn.replace(/[♔-♟]\uFE0E?/g, function (c) { return FIG[c[0]]; })
+      .replace(/\b0-0-0\b/g, "O-O-O").replace(/\b0-0\b(?!-)/g, "O-O").replace(/\+\+/g, "+");
+  }
+
   /** PGN escrito en castellano -> en inglés. Solo toca jugadas, no cabeceras. */
   function toEnglish(pgn) {
     return pgn.replace(/(^|[\s.…(])([RDTAC])([a-h]?[1-8]?x?[a-h][1-8])/g,
@@ -28,5 +35,5 @@ window.Notation = (function () {
       .replace(/([a-h][18]=)([DTAC])/g, function (_, before, piece) { return before + EN[piece]; });
   }
 
-  return { san: san, text: text, toEnglish: toEnglish };
+  return { san: san, text: text, tidy: tidy, toEnglish: toEnglish };
 })();

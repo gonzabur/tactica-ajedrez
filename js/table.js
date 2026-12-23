@@ -163,5 +163,20 @@ window.Table = (function () {
     return null;
   }
 
-  return { create: create, build: build, movesHtml: movesHtml, centerMove: centerMove, ending: ending };
+  /** Qué le pasa a un FEN que chess.js da por bueno pero no es una posición de
+   *  verdad (el motor se cae con ellas). null si está bien. */
+  function badFen(fen) {
+    var g = new window.Chess();
+    if (!g.validate_fen(fen).valid || !g.load(fen)) return "Ese FEN no es válido.";
+    var board = fen.split(" ")[0], rows = board.split("/");
+    if (board.replace(/[^K]/g, "").length !== 1 || board.replace(/[^k]/g, "").length !== 1) return "Tiene que haber un rey de cada color.";
+    if (/p/i.test(rows[0] + rows[7])) return "No puede haber peones en la primera ni en la última fila.";
+    var f = fen.split(" ");
+    f[1] = f[1] === "w" ? "b" : "w";
+    f[3] = "-";
+    if (new window.Chess(f.join(" ")).in_check()) return "El bando que no mueve está en jaque: revisa a quién le toca.";
+    return null;
+  }
+
+  return { badFen: badFen, create: create, build: build, movesHtml: movesHtml, centerMove: centerMove, ending: ending };
 })();

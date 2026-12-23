@@ -23,7 +23,7 @@ Las secciones se cambian en la barra de abajo (a la izquierda en el ordenador).
 | Modo | Qué es |
 |---|---|
 | **Sesión de hoy** | 15 puzzles que mezclan errores tuyos que hoy toca repasar, motivos flojos y puzzles a tu nivel. Se puede dejar a medias y seguir luego. |
-| **Tus errores** | Todo puzzle fallado en cualquier modo, y los errores de tus partidas que guardes. Vuelven a los 1, 3, 7, 16 y 35 días; tras cinco aciertos seguidos se dan por superados. |
+| **Tus errores** | Todo puzzle fallado en cualquier modo, y los errores de tus partidas que guardes. Vuelven a los 1, 4 y 14 días; tras tres aciertos seguidos se dan por superados. |
 | **Supervivencia** | Empieza fácil y sube de dificultad con cada acierto. Tres fallos y se acaba. Guarda récord. |
 | **Contrarreloj** | Lo mismo con reloj de 3 o 5 minutos, y 30 segundos como mucho por puzzle: si se agotan, cuenta como fallo. |
 | **Clasificado** | Puzzles ajustados a tu rating, que sube o baja según aciertes. Es el que mide tu nivel. |

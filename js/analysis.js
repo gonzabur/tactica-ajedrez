@@ -182,6 +182,10 @@ window.Analysis = (function () {
       else table.load(p.fen, line, i);
     }
 
+    function playHere() {
+      window.Games.setupFrom({ fen: table.nodes[table.at].fen, name: "Posición del análisis" });
+    }
+
     // --- controles --------------------------------------------------------
 
     var acts = [];
@@ -189,8 +193,11 @@ window.Analysis = (function () {
       if (Object.keys(game.marks).length) acts.push('<button class="btn ghost" data-a="prev-error">‹ Error</button>',
                 '<button class="btn ghost" data-a="next-error">Error ›</button>');
       acts.push('<button class="btn ghost" data-a="return" hidden>Volver a la partida</button>');
+      if (p.practice) acts.push('<button class="btn primary" data-a="practice">Practicar ' + p.practice + "</button>");
+      $('[data-a="flip"]').insertAdjacentHTML("beforebegin", '<button class="icon-btn" data-a="menu" aria-label="Más opciones">⋯</button>');
+    } else {
+        acts.push('<button class="btn primary" data-a="play">Jugar desde aquí</button>');
     }
-    acts.push('<button class="btn ' + (game ? "ghost" : "primary") + '" data-a="play">' + (game ? "Jugar aquí" : "Jugar desde aquí") + "</button>");
     if (!layer && !game) acts.push('<button class="btn ghost" data-a="load">Cargar</button>');
     $(".actions").innerHTML = acts.join("");
 
@@ -215,7 +222,9 @@ window.Analysis = (function () {
         case "next-error": jump(1); break;
         case "return": backToGame(Math.min(table.at, line.length)); break;
         case "load": window.location.hash = "#/importar"; break;
-        case "play": window.Games.setupFrom({ fen: table.nodes[table.at].fen, name: "Posición del análisis" }); break;
+        case "practice": p.onPractice(); break;
+        case "menu": p.onMenu(playHere); break;
+        case "play": playHere(); break;
       }
     });
     document.addEventListener("keydown", self.onKey = function (ev) {
@@ -242,8 +251,5 @@ window.Analysis = (function () {
     if (o.layer) o.box.remove();
   }
 
-  /** Deja de calcular la posición actual (se retoma al moverse por la partida). */
-  function pause() { if (open && open.task) open.task.cancel(); }
-
-  return { start: start, close: close, pause: pause, get active() { return !!open; }, get table() { return open && open.table; } };
+  return { start: start, close: close, get active() { return !!open; }, get table() { return open && open.table; } };
 })();

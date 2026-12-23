@@ -21,6 +21,7 @@ window.Play = (function () {
   var hintTimers = [];     // pistas que llegan solas si el jugador se atasca
   var hintLevel = 0;       // 0 sin pista, 1 parpadea la pieza, 2 también el destino
   var why = null;          // última jugada equivocada: { task, before, uci, res } para explicarla
+  var timedOut = false;    // el puzzle se ha perdido por tiempo, no por una jugada
   var showing = null;      // temporizadores de la refutación que se está enseñando
   var hintPly = -1;        // jugada para la que ya corre la cuenta de las pistas
 
@@ -171,6 +172,7 @@ window.Play = (function () {
   function onPuzzleLoad(puzzle, color) {
     planFor = null;
     counted = false;
+    timedOut = false;
     forgetWhy();
     lastOutcome = {};
     stopHints();
@@ -364,7 +366,7 @@ window.Play = (function () {
   function onRevealed(puzzle) {
     stopPuzzleClock();
     counted = true;
-    var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true }) || {};
+    var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true, timeout: timedOut }) || {};
     lastOutcome = outcome;
     renderHud();
     if (outcome.over) { finish(mode.finish ? mode.finish() : {}); return; }
@@ -547,6 +549,7 @@ window.Play = (function () {
     if (puzzle.from) {
       els.info.innerHTML = '<div class="chips"><span class="chip">' +
         window.App.ui.esc(puzzle.from) + "</span></div>";
+      tellSolution(puzzle);
       return;
     }
     var interesting = window.THEMES.ranked(puzzle.themes).slice(0, 3);
@@ -557,6 +560,25 @@ window.Play = (function () {
         return '<span class="chip">' + window.THEMES.name(t) + "</span>";
       }).join("") + '<span class="chip muted">' + puzzle.rating + "</span></div>" +
       '<p class="theme-desc">' + window.THEMES.desc(interesting[0]) + "</p>";
+    tellSolution(puzzle);
+  }
+
+  /** Encima de la definición del motivo, por qué funciona en ESTA posición. El
+   *  motor sigue la línea un poco más, para no contar piezas que se recuperan. */
+  function tellSolution(puzzle) {
+    var show = function (told) {
+      if (!told || !player || player.puzzle !== puzzle || !player.solved || !els.info.isConnected) return false;
+      var chips = els.info.querySelector(".chips");
+      if (!chips || els.info.querySelector(".why-text")) return false;
+      chips.insertAdjacentHTML("afterend", '<p class="why-text">' + told.text + "</p>");
+      return true;
+    };
+    var game = new window.Chess(puzzle.fen);
+    puzzle.moves.forEach(function (uci) { window.Explain.uciMove(game, uci); });
+    if (game.game_over() || !window.Engine.available) { show(window.Explain.solution(puzzle, null)); return; }
+    window.Engine.analyse(game.fen(), { depth: 14, movetime: 500 }).promise.then(function (res) {
+      show(window.Explain.solution(puzzle, res && res.lines[0]));
+    });
   }
 
   function setStatus(text, kind) {
@@ -596,6 +618,7 @@ window.Play = (function () {
       renderHud();
       if (puzzleSecondsLeft <= 0) {
         stopPuzzleClock();
+        timedOut = !player.failedHere;
         player.fail();
       }
     }, 1000);

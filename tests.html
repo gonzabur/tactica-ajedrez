@@ -421,6 +421,11 @@
       g = window.Games.fromPgn('[White "Ana"]\n[Black "Luis"]\n[Result "0-1"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:02:59]} 2. Nf3 $1 (2. f4 exf4) 2... Nc6 0-1', {});
       assert("PGN: relojes, variantes y cabeceras de chess.com y Lichess",
         g.moves === "e2e4 e7e5 g1f3 b8c6" && g.w === "Ana" && g.res === "0-1", g.moves);
+      g = window.Games.fromPgn("1.e4 e5 2.Cf3 Cc6 3.Ab5 Cf6 4.0-0 Cxe4", {});
+      assert("PGN: enroque con ceros", g.moves.split(" ").length === 8, g.moves);
+      var said = "";
+      try { window.Games.fromPgn("1.e4 e5 2.Cf3 Cc6 3.Ah7", {}); } catch (e) { said = e.message; }
+      assert("PGN: dice qué jugada no se entiende", /jugada 3 de las blancas/.test(said), said);
       var threw = false;
       try { window.Games.fromPgn("hola qué tal", {}); } catch (e) { threw = true; }
       assert("PGN: lo que no es una partida se rechaza", threw);
@@ -440,6 +445,15 @@
     assert("Explica: un cambio igualado no cuenta como pérdida", !/caballo/.test(r.text), r.text);
   })();
 
+  (function () {
+    var p = { fen: "r3k3/8/8/3N4/8/8/8/4K3 b - - 0 1", moves: ["e8d8", "d5b6", "d8c7", "b6a8"], themes: ["fork"] };
+    var r = window.Explain.solution(p, null);
+    assert("Explica: qué gana la solución", /gana una torre/.test(r.text), r.text);
+    assert("FEN: sin rey o con peones en la última fila se rechaza",
+      !!window.Table.badFen("P3k3/8/8/8/8/8/8/4K3 w - - 0 1") && !!window.Table.badFen("4k3/8/8/8/8/8/8/8 w - - 0 1") &&
+      !window.Table.badFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"));
+  })();
+
   // --- juicio de una partida --------------------------------------------------------
   (function () {
     var sides = [null, "w", "b", "w", "b"];
@@ -448,6 +462,8 @@
     assert("Informe: la precisión baja solo a ese bando", j.acc[0] > 99 && j.acc[1] < 80, j.acc.join(" / "));
     j = window.Games.judge([900, 1100, 800, 1000, 900], sides, 0);
     assert("Informe: con la partida decidida, ceder un poco no es un error", !Object.keys(j.marks).length);
+    j = window.Games.judge([0, 9999, 1500, 1500, 300], [null, "b", "w", "b", "w"], 0);
+    assert("Informe: dejar pasar un mate en 1 o media ventaja no es buena jugada", j.marks[2] === "mistake" && !!j.marks[4], JSON.stringify(j.marks));
     assert("Informe: las jugadas dadas (apertura cargada) no se juzgan",
       !Object.keys(window.Games.judge([0, 0, 600, 600, 600], sides, 2).marks).length);
   })();
@@ -469,8 +485,8 @@
       assert("Errores: acertar lo aleja", M.find(p.id).box === 1 && !M.due().length);
       M.grade(p.id, false);
       assert("Errores: fallar lo devuelve al principio", M.find(p.id).box === 0);
-      for (var i = 0; i < 5; i++) M.grade(p.id, true);
-      assert("Errores: cinco aciertos y se da por superado", M.count === 0 && M.mastered === 1);
+      for (var i = 0; i < 3; i++) M.grade(p.id, true);
+      assert("Errores: tres aciertos y se da por superado", M.count === 0 && M.mastered === 1);
 
       window.Store.record(p, false);
       M.find(p.id).i = 5;   // como si el banco se hubiera rehecho
@@ -482,6 +498,8 @@
       }));
       var mode = window.Modes.daily(), n = 0, q;
       while ((q = mode.next())) { mode.result({ puzzle: q, clean: n % 3 > 0 }); n++; if (n > 40) break; }
+      window.Modes.daily().next();
+      assert("Hoy: repetir no borra la sesión hecha", window.Modes.dailyState().done === 15);
       assert("Hoy: la sesión acaba a los 15", n === 15 && window.Modes.dailyState().rounds === 1, "n=" + n);
     } finally { window.Store.importJson(saved); }
   })();

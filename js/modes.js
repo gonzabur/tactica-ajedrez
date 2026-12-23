@@ -305,7 +305,7 @@ window.Modes = (function () {
           state.streak = 0;
           state.lives--;
         }
-        window.Store.record(res.puzzle, res.clean);
+        window.Store.record(res.puzzle, res.clean, res.timeout);
         return { over: state.lives <= 0 };
       },
 
@@ -434,8 +434,10 @@ window.Modes = (function () {
   /** Con qué se llenan los que quedan: primero lo que ya fallaste y hoy toca,
    *  luego motivos flojos y el resto a tu nivel. */
   function dailyPlan(left) {
-    var due = Math.min(window.Mistakes.due().length, Math.min(6, left));
-    var weak = weakPool().length ? Math.min(3, left - due) : 0;
+    // si se acumulan repasos, ocupan más sitio y entran menos puzzles nuevos
+    var late = window.Mistakes.due().length;
+    var due = Math.min(late, late > 20 ? 12 : late > 10 ? 9 : 6, left);
+    var weak = weakPool().length ? Math.min(late > 10 ? 1 : 3, left - due) : 0;
     return { due: due, weak: weak, rated: left - due - weak };
   }
 
@@ -453,11 +455,11 @@ window.Modes = (function () {
    * dejar a medias y seguir más tarde: cuenta los puzzles hechos hoy.
    */
   function daily() {
-    if (dailyState().done >= DAILY) {   // ya terminada: otra vuelta, sin perder la de hoy
-      window.Store.state.daily.done = 0;
-      window.Store.state.daily.ok = 0;
-    }
-    var d = window.Store.state.daily;
+    // ya terminada: otra vuelta con su propia cuenta, que no toca la de hoy
+    var extra = dailyState().done >= DAILY ? { done: 0, ok: 0, rounds: 0 } : null;
+    // se pregunta cada vez: la sesión puede seguir abierta al cambiar de día
+    var today = function () { dailyState(); return extra || window.Store.state.daily; };
+    var d = today();
     var exclude = exclusions();
     var plan = dailyPlan(DAILY - d.done);
     var due = window.Mistakes.due().slice(0, plan.due);
@@ -493,6 +495,7 @@ window.Modes = (function () {
       },
 
       result: function (res) {
+        d = today();
         d.done++;
         playing = false;
         if (res.clean) d.ok++;
@@ -523,9 +526,9 @@ window.Modes = (function () {
 
       finish: function () {
         return {
-          headline: "Sesión de hoy, hecha",
+          headline: extra ? "Otra vuelta, hecha" : d.done >= DAILY ? "Sesión de hoy, hecha" : "Hasta aquí",
           score: d.ok,
-          rows: [["A la primera", d.ok + " de " + DAILY],
+          rows: [["A la primera", d.ok + " de " + d.done],
                  ["Rating", window.Store.state.rating + " (" + (window.Store.state.rating >= start ? "+" : "−") +
                    Math.abs(window.Store.state.rating - start) + ")"],
                  ["Días seguidos", window.Store.streak()],

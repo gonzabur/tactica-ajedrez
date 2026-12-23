@@ -242,6 +242,27 @@ window.App = (function () {
     box.querySelector("button:last-child").focus();
   }
 
+  /** Menú de opciones: [[texto, función, ¿peligrosa?]]. */
+  function choose(options) {
+    var box = document.createElement("div");
+    box.className = "gameover ask";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.innerHTML = '<div class="gameover-card"><div class="gameover-actions">' + options.map(function (o, i) {
+      return '<button class="btn ' + (o[2] ? "danger" : "ghost") + ' wide" data-i="' + i + '">' + esc(o[0]) + "</button>";
+    }).join("") + '<button class="btn ghost wide">Cancelar</button></div></div>';
+    var close = function () { box.remove(); window.removeEventListener("hashchange", close); };
+    box.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("button");
+      if (ev.target !== box && !btn) return;
+      close();
+      if (btn && btn.hasAttribute("data-i")) options[+btn.getAttribute("data-i")][1]();
+    });
+    window.addEventListener("hashchange", close);
+    document.body.appendChild(box);
+    box.querySelector("button").focus();
+  }
+
   // --- aperturas ---------------------------------------------------------
 
   var COLOR_NAME = { w: "Blancas", b: "Negras" };
@@ -1033,7 +1054,7 @@ window.App = (function () {
     var parts = route.replace(/^#\/?/, "").split("/");
     switch (parts[0]) {
       case "hoy": return window.Modes.daily();
-      case "errores": return window.Mistakes.mode();
+      case "errores": return window.Mistakes.mode(parts[1]);
       case "clasificado": return window.Modes.rated();
       case "supervivencia": return window.Modes.survival();
       case "contrarreloj":
@@ -1122,6 +1143,17 @@ window.App = (function () {
 
     window.addEventListener("hashchange", route);
     route();
+
+    // La app instalada se queda en memoria días: al volver, lo de «hoy» en las
+    // pantallas principales tiene que ser lo de hoy.
+    var shownDay = window.Store.todayKey();
+    var newDay = function () {
+      if (document.hidden || shownDay === window.Store.todayKey()) return;
+      shownDay = window.Store.todayKey();
+      if (root.classList.contains("screen-home")) route();
+    };
+    document.addEventListener("visibilitychange", newDay);
+    window.setInterval(newDay, 60000);
     document.body.classList.remove("loading");
   }
 
@@ -1130,7 +1162,7 @@ window.App = (function () {
     // piezas de interfaz que usan las pantallas de js/games.js
     ui: { esc: esc, screen: screen, on: on, wireNav: wireNav, backHeader: backHeader, modeCard: modeCard,
           homeHead: homeHead, tabs: tabs, wireHome: wireHome, toggle: toggle, wireToggles: wireToggles,
-          mark: mark, ask: ask }
+          mark: mark, ask: ask, choose: choose }
   };
 })();
 

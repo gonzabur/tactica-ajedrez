@@ -1,10 +1,11 @@
 /**
  * Mazo de errores: todo puzzle fallado, en el modo que sea, y los errores de
  * tus partidas que decidas guardar. Vuelven con repetición espaciada hasta que
- * salen bien cinco veces, cada vez más separadas; entonces se dan por superados.
+ * salen bien tres veces, cada vez más separadas; entonces se dan por superados.
  */
 window.Mistakes = (function () {
-  var INTERVALS = [1, 3, 7, 16, 35];   // días hasta que vuelve, por caja
+  var INTERVALS = [1, 4, 14];   // días hasta que vuelve, por caja. Tres aciertos:
+                                 // con más, entraban fallos nuevos más deprisa de lo que salían
   var CAP = 600;
   var SESSION = 20;                    // tope por sesión, para que no abrume
 
@@ -48,8 +49,31 @@ window.Mistakes = (function () {
 
   function has(own) { return !!find(ownId(own)); }
 
+  /** Los errores de partidas se guardan al momento, con la jugada del informe.
+   *  La primera vez que salen se miran con más calma, por si varias jugadas
+   *  eran igual de buenas. Se cambian las listas en el sitio: son las mismas
+   *  que tiene ya el puzzle en pantalla. */
+  function refine(own) {
+    if (own.fine || !window.Engine.available) return;
+    var game = new window.Chess(own.fen);
+    if (!own.playerFirst) window.Explain.uciMove(game, own.moves[0]);
+    window.Engine.analyse(game.fen(), { depth: 18, movetime: 1200, multipv: 4 }).promise.then(function (res) {
+      if (!res || !res.lines.length) return;
+      var pct = function (l) { return window.Engine.winPct(window.Engine.score(l)); };
+      own.moves[own.moves.length - 1] = res.lines[0].pv[0];
+      own.accept.length = 0;
+      res.lines.forEach(function (l) {
+        // habiendo mate, solo vale otro mate
+        if (pct(res.lines[0]) - pct(l) < 5 && (!(res.lines[0].mate > 0) || l.mate > 0)) own.accept.push(l.pv[0]);
+      });
+      own.fine = 1;
+      window.Store.save();
+    });
+  }
+
   function toPuzzle(card) {
     if (card.own) {
+      refine(card.own);
       return { index: -1, id: card.id, fen: card.own.fen, moves: card.own.moves,
                accept: card.own.accept, playerFirst: !!card.own.playerFirst,
                rating: 0, themes: [], from: card.own.from };
@@ -62,8 +86,14 @@ window.Mistakes = (function () {
   }
 
   function due() {
+    // Primero lo que lleva más retraso para su plazo. Ordenar por caja dejaba
+    // siempre delante los fallos recientes, y los demás no se superaban nunca.
+    var now = Date.parse(today());
+    var late = function (c) {
+      return ((now - Date.parse(c.due)) / 864e5 + 1) / INTERVALS[Math.min(c.box, INTERVALS.length - 1)];
+    };
     return st().cards.filter(function (c) { return c.due <= today(); })
-      .sort(function (a, b) { return a.box - b.box || (a.due < b.due ? -1 : 1); });
+      .sort(function (a, b) { return late(b) - late(a) || b.box - a.box; });
   }
 
   /** Apunta un intento. Devuelve la frase para el jugador. */
@@ -97,15 +127,19 @@ window.Mistakes = (function () {
   }
 
   /** Modo para play.js. Sin nada pendiente es repaso libre: ahí acertar no
-   *  adelanta el calendario, pero fallar sí lo devuelve al principio. */
-  function mode() {
-    var free = !due().length;
-    var queue = shuffle((free ? st().cards.slice() : due()).slice(0, SESSION));
+   *  adelanta el calendario, pero fallar sí lo devuelve al principio. Con
+   *  `gameId`, solo los errores de esa partida. */
+  function mode(gameId) {
+    var free = !!gameId || !due().length;
+    var pool = gameId ? st().cards.filter(function (c) { return c.own && String(c.own.game) === gameId; })
+      : free ? st().cards.slice() : due();
+    var queue = shuffle(pool.slice(0, SESSION));
     var total = queue.length, done = 0, ok = 0;
     var current = null, playing = false;
 
     return {
-      id: "mistakes", title: free ? "Repaso libre" : "Tus errores",
+      id: "mistakes", title: gameId ? "Errores de la partida" : free ? "Repaso libre" : "Tus errores",
+      backTo: gameId ? "#/informe/" + gameId : "#/",
       subtitle: "Hasta que salgan solos",
       allowRetry: true, allowHint: true, autoNext: false,
       lives: 0, timed: 0, affectsRating: false, countsOnLeave: true,

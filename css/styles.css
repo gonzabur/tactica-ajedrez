@@ -885,8 +885,10 @@ html.standalone, html.standalone body { height: 100vh; }
 /* Altura fija y contenido recortado: el hueco mide siempre lo mismo, con o
    sin etiquetas, y así el tablero no se mueve al resolver el puzzle. */
 .puzzle-info {
-  height: 46px;
-  overflow: hidden;
+  /* se queda con lo que sobre del pie, tenga texto o no: no mueve el tablero */
+  flex: 1 1 0; min-height: 46px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
   margin-bottom: 4px;
 }
@@ -949,12 +951,7 @@ html.standalone, html.standalone body { height: 100vh; }
 .chip.muted { background: var(--surface-2); color: var(--text-faint); }
 .theme-desc {
   font-size: 12.5px; color: var(--text-faint);
-  margin: 4px 0 0; line-height: 1.3;
-  /* una sola línea, para que la altura del hueco no se dispare */
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  margin: 6px 0 0; line-height: 1.4;
 }
 
 /* --- fin de partida -------------------------------------------------------- */
@@ -1438,6 +1435,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 /* fondo intermedio: ni las negras se pierden en el modo oscuro ni las blancas en el claro */
 .taken-row u { display: flex; padding: 0 9px 0 3px; border-radius: 7px; background: #98a1b1; }
 .taken-row b { margin-left: 9px; font-variant-numeric: tabular-nums; }
+.chips + .why-text { margin-top: 9px !important; }
 .puzzle-info .why-text, .coach .line-plan { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
 .actions .btn { padding-inline: 10px; }
 .actions .btn.why { border-color: var(--gold); color: var(--gold); white-space: nowrap; }
@@ -1485,9 +1483,13 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 .acc td { width: 17%; padding: 1px 0; text-align: right; font-weight: 650; }
 .acc th { text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc tr:first-child td { font-size: 10.5px; font-weight: 500; color: var(--text-faint); }
-.save-errors { margin-top: 9px; }
 .heatmap-legend { margin-bottom: 14px; }
-.save-errors:disabled { background: var(--surface); color: var(--text-dim); cursor: default; }
+/* pantallas bajas: el tablero antes que la línea del motor */
+@media (max-height: 720px) and (max-width: 899px) and (orientation: portrait) {
+  .report .pv-list { display: none; }
+  .report .graph { height: 36px; }
+  .report .verdict { min-height: 60px; margin-top: 6px; font-size: 13px; }
+}
 
 /* capa sobre la partida en curso */
 .layer { position: fixed; inset: 0; z-index: 30; max-width: 520px; margin: 0 auto; background: var(--bg); overflow: hidden; }
@@ -1549,7 +1551,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
   .screen-play .status { font-size: 16px; text-align: left; margin: 6px 0 10px; }
   .screen-play .puzzle-info { height: auto; flex: 1 1 0; min-height: 46px; overflow-y: auto; text-align: left; }
   .screen-play .chips { justify-content: flex-start; flex-wrap: wrap; }
-  .screen-play .theme-desc { font-size: 14px; line-height: 1.45; margin-top: 10px; -webkit-line-clamp: 4; color: var(--text-dim); }
+  .screen-play .theme-desc { font-size: 14px; line-height: 1.45; margin-top: 10px; color: var(--text-dim); }
   .screen-play .arrow-legend { justify-content: flex-start; }
   .with-notes .puzzle-info { font-size: 15px; line-height: 1.55; }
   .report .graph { height: 84px; }

@@ -309,7 +309,8 @@ window.Modes = (function () {
         return { over: state.lives <= 0 };
       },
 
-      timeUp: function () { return { over: true }; },
+      /** Se ha salido a medias: vale como partida terminada si se jugó algo. */
+      abandon: function () { if (played.length) this.finish(); },
 
       hud: function () {
         return [

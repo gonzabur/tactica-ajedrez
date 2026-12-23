@@ -125,5 +125,5 @@ window.THEMES = (function () {
       .sort(function (a, b) { return (GENERIC[a] || 0) - (GENERIC[b] || 0); });
   }
 
-  return { groups: groups, name: name, desc: desc, ranked: ranked, labels: labels };
+  return { groups: groups, name: name, desc: desc, ranked: ranked, labels: labels, generic: GENERIC };
 })();

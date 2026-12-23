@@ -14,6 +14,7 @@ window.Play = (function () {
   var puzzleClock = null;
   var puzzleSecondsLeft = 0;
   var over = false;
+  var counted = false;     // ¿se ha anotado ya el resultado del puzzle en curso?
   var pending = null;      // temporizador del salto al siguiente puzzle
   var planFor = null;      // aperturas: línea ya terminada cuyo plan se dibuja con flechas
   var lastOutcome = {};    // lo que devolvió el modo al acabar el último puzzle
@@ -122,6 +123,7 @@ window.Play = (function () {
   }
 
   function stop() {
+    if (mode && !over) leave();
     document.removeEventListener("keydown", onKey);
     if (player) player.stop();
     if (clock) { window.clearInterval(clock); clock = null; }
@@ -131,6 +133,15 @@ window.Play = (function () {
     player = null;
     board = null;
     mode = null;
+  }
+
+  /** Salir a medias no borra lo hecho: el puzzle ya fallado cuenta, y la
+   *  partida de supervivencia o contrarreloj se guarda como terminada. */
+  function leave() {
+    if (player.failedHere && !counted && (mode.affectsRating || mode.abandon)) {
+      mode.result({ puzzle: player.puzzle, clean: false, failed: true });
+    }
+    if (mode.abandon) mode.abandon();
   }
 
   // --- ciclo de puzzles --------------------------------------------------
@@ -148,6 +159,7 @@ window.Play = (function () {
 
   function onPuzzleLoad(puzzle, color) {
     planFor = null;
+    counted = false;
     lastOutcome = {};
     stopHints();
     hintPly = -1;
@@ -230,6 +242,7 @@ window.Play = (function () {
       if (res.mate) window.Sound.win(); else window.Sound.right();
     }
     stopHints();
+    counted = true;
     var outcome = mode.result(res) || {};
     lastOutcome = outcome;
     renderHud();
@@ -257,6 +270,7 @@ window.Play = (function () {
   /** Tras enseñar la solución: cuenta el fallo y sigue. */
   function onRevealed(puzzle) {
     stopPuzzleClock();
+    counted = true;
     var outcome = mode.result({ puzzle: puzzle, clean: false, failed: true }) || {};
     lastOutcome = outcome;
     renderHud();
@@ -496,7 +510,8 @@ window.Play = (function () {
     board.setInteractive(false);
 
     if (window.Store.settings.sound) {
-      if (summary.record) window.Sound.win(); else window.Sound.lose();
+      // sin vidas en juego (aperturas) llegar al final es haber terminado, no perder
+      if (summary.record || !mode.lives) window.Sound.win(); else window.Sound.lose();
     }
     window.Store.save();
 

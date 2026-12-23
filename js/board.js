@@ -200,6 +200,15 @@ window.Board = (function () {
         piecesLayer.appendChild(el);
         els[sq] = el;
       }
+      // redibujar no debe soltar la pieza que se está arrastrando
+      if (drag && els[drag.from]) {
+        var held = els[drag.from];
+        if (drag.active) {
+          held.classList.add("dragging");
+          held.style.transform = drag.el.style.transform;
+        }
+        drag.el = held;
+      }
     }
 
     function renderMarks() {
@@ -452,7 +461,11 @@ window.Board = (function () {
     }
 
     function onPointerCancel(ev) {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
+      if (drag && ev.pointerId === drag.pointerId) cancelDrag();
+    }
+
+    function cancelDrag() {
+      if (!drag) return;
       drag.el.classList.remove("dragging");
       place(drag.el, drag.from);
       drag = null;
@@ -498,14 +511,14 @@ window.Board = (function () {
         });
         promoLayer.appendChild(btn);
       });
-
-      promoLayer.addEventListener("pointerdown", function cancel(ev) {
-        if (ev.target.closest(".promo-choice")) return;
-        promoLayer.hidden = true;
-        promoLayer.removeEventListener("pointerdown", cancel);
-        renderMarks();
-      });
     }
+
+    // tocar fuera de las cuatro piezas cancela la coronación
+    promoLayer.addEventListener("pointerdown", function (ev) {
+      if (ev.target.closest(".promo-choice")) return;
+      promoLayer.hidden = true;
+      renderMarks();
+    });
 
     function pieceName(kind) {
       return { Q: "Dama", R: "Torre", B: "Alfil", N: "Caballo" }[kind];
@@ -594,7 +607,11 @@ window.Board = (function () {
       setInteractive: function (on) {
         state.interactive = !!on;
         root.classList.toggle("board-locked", !on);
-        if (!on) deselect();
+        if (on) return;
+        // nada a medias sobrevive al bloqueo: podría acabar en el puzzle siguiente
+        cancelDrag();
+        promoLayer.hidden = true;
+        deselect();
       },
 
       setOrientation: function (color) {

@@ -7,19 +7,17 @@
  */
 window.Sound = (function () {
   var ctx = null;
-  var enabled = true;
 
   function unlock() {
-    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    if (ctx.state === "suspended") ctx.resume();
+    if (!ctx && AC) ctx = new AC();
+    // no solo "suspended": tras una llamada iOS lo deja en "interrupted"
+    if (ctx && ctx.state !== "running") ctx.resume();
   }
 
   /** Un tono simple con envolvente para que no suene a pitido pelado. */
   function tone(freq, opts) {
-    if (!ctx || !enabled) return;
+    if (!ctx || !window.Store.settings.sound) return;
     opts = opts || {};
     var t0 = ctx.currentTime + (opts.delay || 0);
     var dur = opts.duration || 0.08;
@@ -42,7 +40,7 @@ window.Sound = (function () {
 
   /** Ruido corto filtrado: el "golpe" de la pieza al caer. */
   function thud(volume, cutoff) {
-    if (!ctx || !enabled) return;
+    if (!ctx || !window.Store.settings.sound) return;
     var dur = 0.09;
     var buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
     var data = buffer.getChannelData(0);
@@ -62,7 +60,6 @@ window.Sound = (function () {
 
   var api = {
     unlock: unlock,
-    setEnabled: function (on) { enabled = !!on; if (on) unlock(); },
     move: function () { thud(0.22, 800); tone(220, { duration: 0.05, volume: 0.07 }); },
     capture: function () { thud(0.34, 1400); tone(160, { to: 110, duration: 0.09, volume: 0.12 }); },
     check: function () { tone(880, { to: 1180, duration: 0.09, volume: 0.12, type: "square" }); },

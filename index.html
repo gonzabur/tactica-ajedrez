@@ -31,11 +31,11 @@
     } catch (e) { return; }
     if (!("serviceWorker" in navigator)) return;
     Promise.all([
-      navigator.serviceWorker.getRegistrations().then(function (regs) {
-        return Promise.all(regs.map(function (r) { return r.unregister(); }));
-      }),
+      // solo lo de Táctica: el dominio lo comparten otras apps
+      navigator.serviceWorker.getRegistration().then(function (r) { return r && r.unregister(); }),
       window.caches ? caches.keys().then(function (keys) {
-        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        return Promise.all(keys.filter(function (k) { return k.indexOf("tactica-") === 0; })
+          .map(function (k) { return caches.delete(k); }));
       }) : Promise.resolve()
     ]).then(function () { location.reload(); });
   })();
@@ -121,11 +121,16 @@
       navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
         .catch(function () { /* sin conexión, da igual */ });
     });
-    // En cuanto la versión nueva toma el control, recargar: si no, la app
-    // abierta (o recién reabierta en iOS) se queda con los ficheros viejos
-    // aunque el SW ya se haya actualizado por detrás.
+    // Cuando la versión nueva toma el control, recargar: si no, la app abierta
+    // se queda con los ficheros viejos aunque el SW ya se haya actualizado por
+    // detrás. Dos salvedades, para no cortar una partida: si la página se cargó
+    // sin SW (primera visita, o recién reiniciado por BUILD) ya viene de la red
+    // y no hace falta; y si se está jugando, se espera a salir de la partida.
+    var controlled = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      window.location.reload();
+      if (!controlled) { controlled = true; return; }
+      if (!window.Play.puzzle) { window.location.reload(); return; }
+      window.addEventListener("hashchange", function () { window.location.reload(); }, { once: true });
     });
   }
 </script>

@@ -67,7 +67,9 @@ window.PuzzlePlayer = (function () {
       var map = {};
       var moves = game.moves({ verbose: true });
       for (var i = 0; i < moves.length; i++) {
-        (map[moves[i].from] = map[moves[i].from] || []).push(moves[i].to);
+        var tos = map[moves[i].from] = map[moves[i].from] || [];
+        // coronar son cuatro jugadas a la misma casilla: se marca una vez
+        if (tos.indexOf(moves[i].to) === -1) tos.push(moves[i].to);
       }
       return map;
     }

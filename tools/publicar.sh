@@ -13,9 +13,6 @@
 set -e
 cd "$(dirname "$0")/.."
 
-echo "· Rehaciendo dist/ ..."
-python3 tools/build_single.py
-
 # El CSS es el fichero que más veces se ha quedado pegado en caché en iOS:
 # una URL nueva por versión es la única forma fiable de evitarlo. Se deriva
 # del contenido, así que solo cambia cuando el CSS cambia de verdad.
@@ -52,7 +49,11 @@ HUELLA=$(cat index.html css/styles.css js/*.js data/puzzles.js data/openings.js 
 sed -i '' "s|^const CACHE_VERSION = .*|const CACHE_VERSION = \"tactica-$HUELLA\";|" sw.js
 echo "· Versión de caché: tactica-$HUELLA"
 
-git add sw.js index.html js/version.js
+# después de rellenar versión y commit, o dist/ se quedaría una por detrás
+echo "· Rehaciendo dist/ ..."
+python3 tools/build_single.py
+
+git add sw.js index.html js/version.js dist
 # Este segundo commit es el que GitHub enseña junto a los ficheros: lleva la
 # misma descripción del cambio (con la versión delante), no un texto fijo.
 git commit -q -m "v$VERSION · ${1:-Actualiza Táctica}" \

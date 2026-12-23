@@ -72,18 +72,25 @@ window.Store = (function () {
   var saveTimer = null;
   function save() {
     // se escribe agrupado: durante una racha se resuelven puzzles muy seguidos
-    if (saveTimer) return;
-    saveTimer = window.setTimeout(function () {
-      saveTimer = null;
-      try {
-        window.localStorage.setItem(KEY, JSON.stringify(state));
-      } catch (e) {
-        // cuota llena: soltar la mitad del historial de vistos y reintentar
-        state.seen = state.seen.slice(state.seen.length >> 1);
-        try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e2) { /* nada que hacer */ }
-      }
-    }, 250);
+    if (!saveTimer) saveTimer = window.setTimeout(write, 250);
   }
+
+  function write() {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {
+      // cuota llena: soltar la mitad del historial de vistos y reintentar
+      state.seen = state.seen.slice(state.seen.length >> 1);
+      try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e2) { /* nada que hacer */ }
+    }
+  }
+
+  // al cerrar la app o pasar a otra no se puede esperar a que venza el plazo
+  function flush() { if (saveTimer) write(); }
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
 
   function todayKey(d) {
     d = d || new Date();
@@ -202,7 +209,8 @@ window.Store = (function () {
     var byTheme = state.stats.byTheme;
     var rows = [];
     for (var t in byTheme) {
-      if (!window.THEMES.labels[t]) continue;
+      // "Medio juego" o "Cortos" no son motivos que se puedan reforzar
+      if (!window.THEMES.labels[t] || window.THEMES.generic[t]) continue;
       var e = byTheme[t];
       var total = e.ok + e.ko;
       if (total < minAttempts) continue;
@@ -251,7 +259,7 @@ window.Store = (function () {
     state = merge(clone(defaults), parsed);
     seenSet = {};
     for (var i = 0; i < state.seen.length; i++) seenSet[state.seen[i]] = 1;
-    save();
+    setSetting("theme", state.settings.theme);   // también su clave suelta; ya guarda todo
   }
 
   return {

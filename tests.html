@@ -85,6 +85,18 @@
       assert("Escalada: sube con cada acierto según la fórmula esperada",
         summary.topRating === 1360, "obtenido=" + summary.topRating);
 
+      window.Store.reset();
+      var vacia = window.Modes.survival();
+      vacia.abandon();
+      assert("Salir sin haber jugado nada no anota partida",
+        window.Store.state.scores.survival.length === 0);
+      vacia.result({ puzzle: fake, clean: true });
+      vacia.abandon();
+      assert("Salir a medias guarda récord, puntuación y revisión",
+        window.Store.state.records.survival === 1 &&
+        window.Store.state.scores.survival.length === 1 &&
+        window.Store.state.lastRun.length === 1);
+
       var mode2 = window.Modes.survival();
       var out1 = mode2.result({ puzzle: fake, clean: false });
       assert("Escalada: un fallo resta una vida sin acabar la partida (3 vidas)", !out1.over);
@@ -320,8 +332,7 @@
     var saved = window.Store.exportJson();
     try {
       window.Store.reset();
-      var ids = Object.keys(window.THEMES.labels);
-      var peor = ids[0], mejor = ids[1];
+      var peor = "fork", mejor = "pin";
       window.Store.state.stats.byTheme[peor] = { ok: 1, ko: 9 };   // 10% acierto
       window.Store.state.stats.byTheme[mejor] = { ok: 9, ko: 1 };  // 90% acierto
 
@@ -334,6 +345,10 @@
 
       assert("weakestThemes: limit recorta la lista",
         window.Store.weakestThemes(4, 1).length === 1);
+
+      window.Store.state.stats.byTheme.middlegame = { ok: 0, ko: 10 };
+      assert("weakestThemes: las categorías que no son motivos no cuentan",
+        window.Store.weakestThemes(4).length === 2);
     } finally {
       window.Store.importJson(saved);
     }
@@ -358,6 +373,31 @@
       !tick() && !!host.querySelector(".piece.fallen"));
     b.setPosition(fen, { check: "g8" });
     assert("Mate: sin mate no hay rey tumbado", !host.querySelector(".piece.fallen"));
+  })();
+
+  // --- lo que queda a medias en el tablero -------------------------------------
+  (function () {
+    var host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:0;top:0;width:400px;height:400px;visibility:hidden";
+    document.body.appendChild(host);
+    var b = window.Board.create(host, {});
+    var ev = function (type, x, y) {
+      host.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true }));
+    };
+    b.setPosition("7k/P7/8/8/8/8/8/7K w - - 0 1");
+    b.setDests({ a7: ["a8"] });
+    b.setInteractive(true);
+    ev("pointerdown", 25, 75); ev("pointermove", 25, 110); ev("pointermove", 25, 150);
+    b.resync();
+    assert("Tablero: redibujar no suelta la pieza que se arrastra",
+      host.querySelectorAll(".piece.dragging").length === 1);
+    ev("pointercancel", 25, 150);
+    ev("pointerdown", 25, 75); ev("pointerup", 25, 75);
+    ev("pointerdown", 25, 25); ev("pointerup", 25, 25);
+    var promo = host.querySelector(".board-promo"), abierto = !promo.hidden;
+    b.setInteractive(false);
+    assert("Tablero: al bloquearlo se cierra el menú de coronación", abierto && promo.hidden);
+    host.remove();
   })();
 
   // --- resultado -------------------------------------------------------------

@@ -382,7 +382,7 @@ window.App = (function () {
         ? '<button class="mode-card mode-weak" data-nav="#/tema/debil">' +
           '<span class="mode-icon" aria-hidden="true">🎯</span>' +
           '<span class="mode-text"><b>Donde flojeas</b>' +
-          "<small>Los " + weak.length + " motivos en los que menos aciertas</small></span></button>"
+          "<small>Los motivos en los que menos aciertas</small></span></button>"
         : '<div class="mode-card mode-weak locked" aria-disabled="true">' +
           '<span class="mode-icon" aria-hidden="true">🎯</span>' +
           '<span class="mode-text"><b>Donde flojeas</b>' +
@@ -538,6 +538,7 @@ window.App = (function () {
     }
 
     var fallos = run.filter(function (e) { return !e.ok; }).length;
+    if (!fallos) runFilter = "todos";   // si no, la lista saldría vacía y sin botón para quitarlo
     var visibles = runFilter === "fallos"
       ? run.filter(function (e) { return !e.ok; })
       : run;
@@ -754,6 +755,13 @@ window.App = (function () {
 
   // --- ajustes -----------------------------------------------------------
 
+  /** Repinta Ajustes tras elegir algo, sin perder por dónde se iba. */
+  function repaintSettings() {
+    var y = root.scrollTop;
+    settings();
+    root.scrollTop = y;
+  }
+
   function settings() {
     var s = window.Store.settings;
     var pieceSet = window.PIECE_SETS[s.pieces] || window.PIECE_SETS.cburnett;
@@ -813,7 +821,6 @@ window.App = (function () {
     on("[data-toggle]", function (e) {
       var key = e.currentTarget.getAttribute("data-toggle");
       window.Store.setSetting(key, !window.Store.settings[key]);
-      if (key === "sound") window.Sound.setEnabled(window.Store.settings[key]);
       e.currentTarget.classList.toggle("on", window.Store.settings[key]);
       e.currentTarget.setAttribute("aria-checked", String(window.Store.settings[key]));
     });
@@ -821,12 +828,12 @@ window.App = (function () {
     on("[data-board-pick]", function (e) {
       window.Store.setSetting("board", e.currentTarget.getAttribute("data-board-pick"));
       applyAppearance();
-      settings();
+      repaintSettings();
     });
 
     on("[data-pieces]", function (e) {
       window.Store.setSetting("pieces", e.currentTarget.getAttribute("data-pieces"));
-      settings();
+      repaintSettings();
     });
 
     on("[data-adj]", function (e) {
@@ -844,7 +851,8 @@ window.App = (function () {
       a.href = url;
       a.download = "tactica-progreso-" + window.Store.todayKey() + ".json";
       a.click();
-      URL.revokeObjectURL(url);
+      // no al momento: Safari aún puede estar leyéndolo
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     });
 
     on('[data-act="import"]', function () {
@@ -963,7 +971,6 @@ window.App = (function () {
       else if (query.addListener) query.addListener(onChange);   // Safari antiguo
     }
 
-    window.Sound.setEnabled(window.Store.settings.sound);
     document.addEventListener("pointerdown", function once() {
       window.Sound.unlock();
       document.removeEventListener("pointerdown", once);

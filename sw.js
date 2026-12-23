@@ -37,7 +37,12 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
       .then((cache) => Promise.all(ASSETS.map((url) =>
-        fetch(url, { cache: "no-store" }).then((r) => cache.put(url, r))
+        fetch(url, { cache: "no-store" }).then((r) => {
+          // guardar una página de error como si fuera el fichero dejaría la
+          // app rota hasta la versión siguiente: mejor que falle la instalación
+          if (!r.ok) throw new Error(url + ": " + r.status);
+          return cache.put(url, r);
+        })
       )))
       .then(() => self.skipWaiting())
   );
@@ -47,7 +52,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+        keys.filter((k) => k.startsWith("tactica-") && k !== CACHE_VERSION).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );

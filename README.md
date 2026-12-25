@@ -50,7 +50,7 @@ tablero reproduce la respuesta del rival y una frase dice qué se pierde («Tras
   «Jugar desde aquí» al terminar de repasarla) o desde una posición del análisis.
   Con el **Entrenador** activado, un error grave se avisa antes de que conteste el
   rival, con la explicación y la opción de rectificar.
-- **Analizar mis partidas.** Trae las últimas de Chess.com o Lichess con solo el
+- **Analizar mis partidas.** Trae las 20 últimas de Chess.com o Lichess con solo el
   nombre de usuario (sus API públicas; es lo único de la app que necesita
   conexión), o se pega un PGN, también con las jugadas en castellano, o un FEN.
 - **Informe.** Gráfica de la partida, precisión de cada bando y, en cada error,

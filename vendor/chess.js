@@ -1137,6 +1137,13 @@ var Chess = function (fen) {
 
   // convert a move from Standard Algebraic Notation (SAN) to 0x88 coordinates
   function move_from_san(move, sloppy) {
+    // CAMBIO DE TÁCTICA: en modo tolerante se prueba antes el estricto. Si no,
+    // «bxc3» se leía como captura de alfil (b = bishop) y se daba por ilegal.
+    if (sloppy) {
+      var strict = move_from_san(move, false)
+      if (strict) return strict
+    }
+
     // strip off any move decorations: e.g Nf3+?! becomes Nf3
     var clean_move = stripped_san(move)
 

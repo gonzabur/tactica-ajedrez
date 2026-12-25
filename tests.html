@@ -426,6 +426,12 @@
       var said = "";
       try { window.Games.fromPgn("1.e4 e5 2.Cf3 Cc6 3.Ah7", {}); } catch (e) { said = e.message; }
       assert("PGN: dice qué jugada no se entiende", /jugada 3 de las blancas/.test(said), said);
+      try { window.Games.fromPgn("1.a4 a5 2.Ra3 h6 3.Rb3 h5 4.Rb9", {}); } catch (e) { said = e.message; }
+      assert("PGN: en inglés, la torre no se confunde con el rey", /«[RT]b9» en la jugada 4/.test(said), said);
+      g = window.Games.fromPgn("1. b4 c5 2. bxc5 b6 3. cxb6 axb6 4. Nf3 b5 5. a4 bxa4", {});
+      assert("PGN: capturar con el peón b no es mover el alfil", g.moves.split(" ").length === 10, g.moves);
+      g = window.Games.fromPgn("1. e2-e4 e7e5 2. Ng1f3 Nb8-c6 3. b2b4 Bf8xb4", {});
+      assert("PGN: la notación larga se sigue leyendo", g.moves === "e2e4 e7e5 g1f3 b8c6 b2b4 f8b4", g.moves);
       var threw = false;
       try { window.Games.fromPgn("hola qué tal", {}); } catch (e) { threw = true; }
       assert("PGN: lo que no es una partida se rechaza", threw);

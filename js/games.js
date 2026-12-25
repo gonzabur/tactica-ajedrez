@@ -657,7 +657,9 @@ window.Games = (function () {
     pgn = window.Notation.tidy(pgn);
     var english = window.Notation.toEnglish(pgn);
     if (!game.load_pgn(pgn, { sloppy: true }) && !game.load_pgn(english, { sloppy: true })) {
-      throw new Error(firstBad(english));
+      // en el idioma que llegue más lejos: «Rb1» es torre en inglés y rey en castellano
+      var a = firstBad(pgn), b = firstBad(english);
+      throw new Error(b.n > a.n ? b.text : a.text);
     }
     if (game.header().FEN && window.Table.badFen(game.header().FEN)) throw new Error(window.Table.badFen(game.header().FEN));
     var h = game.header();
@@ -681,8 +683,8 @@ window.Games = (function () {
         bad = t;
         return true;
       });
-    return n && bad ? "No se puede jugar «" + window.Notation.san(bad) + "» en la jugada " + (Math.floor(n / 2) + 1) +
-      (n % 2 ? " de las negras." : " de las blancas.") : "No se entiende el PGN.";
+    return { n: n, text: n && bad ? "No se puede jugar «" + window.Notation.san(bad) + "» en la jugada " + (Math.floor(n / 2) + 1) +
+      (n % 2 ? " de las negras." : " de las blancas.") : "No se entiende el PGN." };
   }
 
   function same(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
@@ -695,25 +697,37 @@ window.Games = (function () {
     });
   }
 
+  var FOUND = 20;    // partidas que se enseñan al buscar
+  var MONTHS = 36;   // meses con partidas que se miran como mucho
+
   var SOURCES = {
     "chess.com": function (user) {
       var api = "https://api.chess.com/pub/player/" + encodeURIComponent(user.toLowerCase()) + "/games/archives";
       return fetchOk(api).then(function (r) { return r.json(); }).then(function (d) {
-        var months = (d.archives || []).slice(-2).reverse();   // a principios de mes, el último va casi vacío
-        return Promise.all(months.map(function (u) {
-          return fetchOk(u).then(function (r) { return r.json(); });
-        }));
-      }).then(function (list) {
-        var games = [];
-        list.forEach(function (m) { games = games.concat((m.games || []).slice().reverse()); });
-        return games.filter(function (g) { return g.rules === "chess" && g.pgn; }).slice(0, 20).map(function (g) {
+        // mes a mes hacia atrás hasta juntar las que se enseñan; de uno en uno,
+        // que es como pide Chess.com que se use su API
+        var months = (d.archives || []).slice(-MONTHS), games = [];
+        return (function older() {
+          if (games.length >= FOUND || !months.length) return games.slice(0, FOUND);
+          return fetchOk(months.pop()).then(function (r) { return r.json(); }).then(function (m) {
+            games = games.concat((m.games || []).slice().reverse().filter(function (g) {
+              return g.rules === "chess" && g.pgn;
+            }));
+            return older();
+          }, function (err) {
+            if (games.length) return games.slice(0, FOUND);   // mejor las que ya hay que ninguna
+            throw err;
+          });
+        })();
+      }).then(function (games) {
+        return games.map(function (g) {
           return { white: g.white.username + " (" + g.white.rating + ")", black: g.black.username + " (" + g.black.rating + ")",
                    me: same(g.white.username, user) ? "w" : "b", t: g.end_time * 1000, pgn: g.pgn };
         });
       });
     },
     "Lichess": function (user) {
-      var api = "https://lichess.org/api/games/user/" + encodeURIComponent(user) + "?max=20&pgnInJson=true&clocks=false&evals=false";
+      var api = "https://lichess.org/api/games/user/" + encodeURIComponent(user) + "?max=" + FOUND + "&pgnInJson=true&clocks=false&evals=false";
       return fetchOk(api, { headers: { Accept: "application/x-ndjson" } }).then(function (r) { return r.text(); })
         .then(function (text) {
           return text.split("\n").filter(Boolean).map(function (l) { return JSON.parse(l); })

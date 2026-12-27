@@ -38,6 +38,7 @@ window.Table = (function () {
   /**
    * opts.canMove(at): ¿se puede jugar desde esa posición?
    * opts.onMove(node): el usuario ha jugado. opts.onView(at): ha cambiado lo que se ve.
+   * opts.noteOf(): juicio de la jugada que se ve, para su insignia.
    */
   function create(host, opts) {
     var nodes = build(null, []);
@@ -69,7 +70,8 @@ window.Table = (function () {
       var n = nodes[at];
       board.setPosition(n.fen, {
         animate: animate ? [n.from, n.to] : null,
-        lastMove: n.from ? [n.from, n.to] : null, check: n.check, mate: n.mate
+        lastMove: n.from ? [n.from, n.to] : null, check: n.check, mate: n.mate,
+        note: opts.noteOf ? opts.noteOf() : null
       });
       sync();
       if (opts.onView) opts.onView(at);
@@ -126,7 +128,6 @@ window.Table = (function () {
   function movesHtml(nodes, at, marks) {
     var f = nodes[0].fen.split(" ");
     var number = parseInt(f[5], 10) || 1, black = f[1] === "b" ? 1 : 0;
-    var GLYPH = { blunder: "??", mistake: "?", slip: "?!" };
     var html = "";
     for (var i = 1; i < nodes.length; i++) {
       var ply = i - 1 + black, n = number + Math.floor(ply / 2);
@@ -136,7 +137,7 @@ window.Table = (function () {
       if (num) html += '<span class="mv-pair"><span class="mv-num">' + num + "</span>";
       html += '<button class="mv' + (i === at ? " on" : "") + (mark ? " " + mark : "") +
         '" data-ply="' + i + '">' + window.Notation.san(nodes[i].san) +
-        (mark ? GLYPH[mark] : "") + "</button>" + (num ? "</span>" : "");
+        (mark ? window.Board.GLYPH[mark] : "") + "</button>" + (num ? "</span>" : "");
     }
     return html;
   }

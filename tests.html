@@ -472,6 +472,18 @@
     assert("Informe: dejar pasar un mate en 1 o media ventaja no es buena jugada", j.marks[2] === "mistake" && !!j.marks[4], JSON.stringify(j.marks));
     assert("Informe: las jugadas dadas (apertura cargada) no se juzgan",
       !Object.keys(window.Games.judge([0, 0, 600, 600, 600], sides, 2).marks).length);
+    // ! y !!: el motor va de mentira; aquí se prueba qué cuenta como sacrificio y qué se ve solo
+    var praise = function (san, other, cp) {
+      var g = new window.Chess(), uci = san.split(" ").map(function (s) { var m = g.move(s); return m.from + m.to; });
+      var line = function (move, score) { return { pv: [move], cp: score, mate: null }; };
+      return window.Games.praise(window.Table.build(null, uci), uci.length,
+        { lines: [line(uci[uci.length - 1], cp || 0), line("a2a3", other)] });
+    };
+    assert("Informe: !! al dejar la dama colgada para dar mate", praise("e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5", 128, 202) === "brill");
+    assert("Informe: sin !! si ya estaba todo ganado", praise("e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5", 1500, 1600) === null);
+    assert("Informe: ! a la única buena", praise("e4 e5 Nf3 Nc6 Bc4 Nf6 Nc3 Nxe4 Nxe4 d5", -325, -14) === "great");
+    assert("Informe: sin ! si había otra parecida", praise("e4 e5 Nf3 Nc6 Bc4 Nf6 Nc3 Nxe4 Nxe4 d5", -40, -14) === null);
+    assert("Informe: recapturar no es una gran jugada", praise("e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6", -300, 0) === null);
   })();
 
   // --- mazo de errores y sesión de hoy --------------------------------------------------

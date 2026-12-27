@@ -287,6 +287,7 @@ window.Games = (function () {
         if (had - now < 15) { theirTurn(); return; }
         var why = window.Explain.why(prev, n.uci, res.lines[0]);
         phase = "warned";
+        if (table.atEnd) table.board.setNote("blunder");
         status("¿Seguro que " + window.Notation.san(n.san) + "?", "meh");
         note(why ? '<p class="line-plan">' + esc(why.text) + "</p>" : "");
         if (why) arrow(why.moves[0], "attack");
@@ -493,23 +494,26 @@ window.Games = (function () {
       '<p class="lead">Repasando la partida jugada a jugada…</p></div>');
     ui().wireNav();
 
-    // Dos vueltas: una rápida por todas las posiciones y otra, con más tiempo,
-    // solo por las que parecen un error. Con la rápida sola, el vaivén normal
-    // de la nota tachaba de imprecisas jugadas de libro.
+    // Dos vueltas: una rápida por todas las posiciones y otra solo por las que
+    // parecen un error, con más tiempo, y las que podrían llevar !! o !, con la
+    // segunda mejor jugada. Con la rápida sola, el vaivén normal de la nota
+    // tachaba de imprecisas jugadas de libro.
     // lo ya mirado se guarda: si se sale a medias, se sigue desde ahí
     var half = g.half || { ev: [], best: [] };
-    var ev = half.ev, best = half.best, i = Math.min(ev.length, best.length), doubts = null, total = nodes.length;
+    var ev = half.ev, best = half.best, i = Math.min(ev.length, best.length), doubts = null, total, good = {};
     (function step() {
       if (me.cancelled) return;
       if (doubts === null && i >= nodes.length) {
         var seen = {};
         Object.keys(judge(ev, sidesOf(nodes), g.base).marks).forEach(function (m) { seen[m - 1] = 1; seen[m] = 1; });
-        doubts = Object.keys(seen).map(Number);
-        total += doubts.length * 3;   // cada una cuesta lo que tres de las otras
+        doubts = Object.keys(seen).map(function (at) { return { at: +at }; })
+          .concat(promising(nodes, ev, best, g.base).map(function (n) { return { at: n - 1, praise: n }; }));
+        total = doubts.length;
       }
       if (doubts && !doubts.length) {
         g.ev = ev;
         g.best = best.join(" ");
+        g.good = good;
         delete g.half;
         reporting = null;
         g.acc = judge(ev, sidesOf(nodes), g.base).acc;
@@ -517,15 +521,25 @@ window.Games = (function () {
         showReport(root, g);
         return;
       }
-      var at = doubts ? doubts.shift() : i++;
+      var job = doubts && doubts.shift(), at = job ? job.at : i++;
       if (!doubts && at && at % 6 === 0) { g.half = half; window.Store.save(); }
-      var pct = (doubts ? total - (doubts.length + 1) * 3 : at) / total * 100;
+      var pct = job ? 60 + 40 * (total - doubts.length - 1) / total : 60 * at / nodes.length;
       root.querySelector(".working-num").textContent = Math.round(pct) + " %";
       root.querySelector(".bar-fill").style.width = pct + "%";
       var game = new window.Chess(nodes[at].fen);
       var side = game.turn() === "w" ? 1 : -1;
       if (game.game_over()) {
         ev[at] = game.in_checkmate() ? -side * 10000 : 0; best[at] = "-"; step(); return;
+      }
+      if (job && job.praise) {
+        me.task = window.Engine.analyse(nodes[at].fen, { depth: 13, movetime: 1500, multipv: 2, fresh: true });
+        me.task.promise.then(function (res) {
+          if (me.cancelled) return;
+          var p = praise(nodes, job.praise, res);
+          if (p) good[job.praise] = p;
+          step();
+        });
+        return;
       }
       me.task = window.Engine.analyse(nodes[at].fen, doubts ? { depth: 17, movetime: 4000, fresh: true }
         : { depth: 13, movetime: 1500, fresh: true });
@@ -542,6 +556,32 @@ window.Games = (function () {
     })();
   }
 
+  /**
+   * ¿Merece !! o ! la jugada i? `res`: las dos mejores del motor en la posición
+   * anterior. !!: la mejor, y entregando material sin tenerlo ya ganado. !: la
+   * única buena, si no se veía sola. En una posición perdida, ninguna.
+   */
+  function praise(nodes, i, res) {
+    var top = res && res.lines[0], second = res && res.lines[1];
+    if (!second || top.pv[0] !== nodes[i].uci) return null;
+    var win = window.Engine.winPct(window.Engine.score(top));
+    var other = window.Engine.winPct(window.Engine.score(second));
+    if (win < 40) return null;
+    if (other < 90 && window.Explain.sacrifice(nodes[i - 1].fen, nodes[i].uci)) return "brill";
+    return win - other >= 15 && !window.Explain.obvious(nodes[i - 1].fen, nodes[i].uci, nodes[i - 1].to) ? "great" : null;
+  }
+
+  /** Jugadas que podrían llevar !! o !: las que coinciden con el motor sin estar perdido. */
+  function promising(nodes, ev, best, base) {
+    var sides = sidesOf(nodes);
+    return nodes.map(function (n, i) { return i; }).filter(function (i) {
+      return i > (base || 0) && best[i - 1].split(",")[0] === nodes[i].uci &&
+        window.Engine.winPct((sides[i] === "w" ? 1 : -1) * ev[i - 1]) >= 40 &&
+        (window.Explain.sacrifice(nodes[i - 1].fen, nodes[i].uci) ||
+          !window.Explain.obvious(nodes[i - 1].fen, nodes[i].uci, nodes[i - 1].to));
+    });
+  }
+
   /** sides[i]: quién hizo la jugada i. */
   function sidesOf(nodes) {
     return nodes.map(function (n, i) { return i ? nodes[i - 1].fen.split(" ")[1] : null; });
@@ -554,19 +594,22 @@ window.Games = (function () {
     var best = g.best.split(" ");
     var j = judge(g.ev, sides, g.base);
     var WORD = { blunder: "Error grave", mistake: "Error", slip: "Imprecisión" };
+    var notes = Object.assign({}, g.good, j.marks);   // si al mirarla mejor resultó un error, manda el error
     var toSave = errorsOf(g, nodes, sides, j.marks);
 
     window.Analysis.start(root, {
       title: g.w + " – " + g.b, sub: [g.res === "*" ? "" : g.res.replace("1/2-1/2", "½–½"), g.end].filter(Boolean).join(" · ") || "Informe",
       fen: g.fen, moves: moves, at: 0, orientation: g.me || "w",
       game: {
-        ev: g.ev, marks: j.marks, me: g.me,
+        ev: g.ev, marks: j.marks, notes: notes, me: g.me,
         comment: function (i) {
           if (i <= (g.base || 0)) return summary(j, sides, g);
           var pv = best[i - 1].split(",");
           var prev = nodes[i - 1].fen;
           var bestSan = window.Notation.san(window.Explain.uciMove(new window.Chess(prev), pv[0]).san);
           if (!j.marks[i]) {
+            if (notes[i] === "brill") return '<b class="brill">Brillante.</b> Entrega material y es la mejor.';
+            if (notes[i] === "great") return '<b class="great">Gran jugada.</b> Era la única buena.';
             if (pv[0] === nodes[i].uci) return "<b>La mejor.</b>";
             var s = sides[i] === "w" ? 1 : -1;
             var drop = window.Engine.winPct(s * g.ev[i - 1]) - window.Engine.winPct(s * g.ev[i]);
@@ -606,6 +649,12 @@ window.Games = (function () {
       if (g.me !== "w") opts.push(["Yo llevaba las blancas", side("w")]);
       if (g.me !== "b") opts.push(["Yo llevaba las negras", side("b")]);
     }
+    // los informes de antes de la 2.0.3 no buscaban !! ni !
+    if (!g.good) opts.push(["Repetir el informe", function () {
+      delete g.ev;
+      window.Analysis.close();
+      report(root, g.id);
+    }]);
     opts.push(["Borrar esta partida", function () {
       ui().ask("Se borrará la partida y su informe. Los errores que ya practicas se quedan.", "Borrar", function () {
         st().games.splice(st().games.indexOf(g), 1);
@@ -843,7 +892,7 @@ window.Games = (function () {
 
   return {
     home: home, setup: setup, setupFrom: setupFrom, fromLine: fromLine, play: play, stop: stop,
-    report: report, importer: importer, board: board, judge: judge, fromPgn: fromPgn,
+    report: report, importer: importer, board: board, judge: judge, praise: praise, fromPgn: fromPgn,
     get table() { return active && active.table; }
   };
 })();

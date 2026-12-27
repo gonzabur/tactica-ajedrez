@@ -50,6 +50,7 @@ window.Analysis = (function () {
     $(".sub").textContent = p.sub || "";
 
     var table = window.Table.create($(".board-host"), {
+      noteOf: function () { return onGameLine() ? game.notes[table.at] : null; },
       canMove: function (at) {
         var g = new window.Chess(table.nodes[at].fen);
         return !g.game_over();
@@ -74,7 +75,7 @@ window.Analysis = (function () {
     function render() {
       var on = onGameLine();
       $(".moves").innerHTML = window.Table.movesHtml(table.nodes, table.at,
-        on ? game.marks : null) || '<span class="mv-num">Mueve cualquier pieza</span>';
+        on ? game.notes : null) || '<span class="mv-num">Mueve cualquier pieza</span>';
       window.Table.centerMove($(".moves"));
       $('[data-a="back"]').classList.toggle("off", table.at === 0);
       $('[data-a="fwd"]').classList.toggle("off", table.atEnd);

@@ -57,6 +57,9 @@ window.Board = (function () {
     return out;
   }
 
+  /** Anotación de cada juicio: en la insignia del tablero y en la notación. */
+  var GLYPH = { brill: "!!", great: "!", slip: "?!", mistake: "?", blunder: "??" };
+
   function create(root, options) {
     options = options || {};
 
@@ -69,7 +72,8 @@ window.Board = (function () {
       check: null,         // casilla del rey en jaque
       mate: false,         // ...y si además es mate, que se vea distinto
       solved: false,       // el mate lo ha dado el jugador: visto fijo en su pieza
-      still: true,         // posición colocada sin animar: el mate sale ya acabado
+      note: null,          // juicio de la última jugada (clave de GLYPH), con su insignia
+      still: true,         // posición colocada sin animar: mate e insignia salen ya acabados
       guide: null,         // [origen, destino] de la jugada que hay que hacer (aprender)
       arrows: [],          // flechas numeradas del plan: [{ from, to, kind }]
       hint: null,          // pista fija que parpadea: { from, to } (to puede faltar)
@@ -237,6 +241,16 @@ window.Board = (function () {
         var tick = mark(state.lastMove[1], "flash-right solved" + (state.still ? " still" : ""));
         tick.style.setProperty("--x", spot[0] + "%");
         tick.style.setProperty("--y", spot[1] + "%");
+      }
+      if (state.note && state.lastMove) {
+        var kind = " " + state.note + (state.still ? " still" : "");
+        var to = state.lastMove[1], at = badgeSpot(to, to);
+        mark(state.lastMove[0], "note-tint from" + kind);
+        mark(to, "note-tint" + kind);
+        var note = mark(to, "note" + kind);
+        note.style.setProperty("--x", at[0] + "%");
+        note.style.setProperty("--y", at[1] + "%");
+        note.innerHTML = '<svg viewBox="0 0 24 24"><text x="11.7" y="17">' + GLYPH[state.note] + "</text></svg>";
       }
       if (state.guide) {
         mark(state.guide[0], "guide");
@@ -541,6 +555,7 @@ window.Board = (function () {
         state.check = opts.check || null;
         state.mate = !!opts.mate;
         state.solved = !!opts.solved;
+        state.note = opts.note || null;
         state.still = !mover;
 
         if (!mover) {
@@ -595,6 +610,14 @@ window.Board = (function () {
         // para no reconstruir el DOM a medio camino de la animación
         window.setTimeout(function () { syncPieces(next); }, PIECE_MOVE_MS + 20);
         renderMarks();
+      },
+
+      /** Juicio de la última jugada cuando llega después de hacerla. */
+      setNote: function (kind) {
+        state.note = kind;
+        state.still = false;
+        renderMarks();
+        state.still = true;
       },
 
       /** Redibuja desde cero para asegurar que el DOM refleja el FEN exacto. */
@@ -695,10 +718,11 @@ window.Board = (function () {
     function syncPieces(expected) {
       if (state.pieces !== expected) return;   // ya ha empezado otra jugada
       renderPieces();
+      state.still = true;   // redibujar las marcas (tocar una pieza, girar) no repite la animación
     }
 
     return api;
   }
 
-  return { create: create, parseFen: parseFen };
+  return { create: create, parseFen: parseFen, GLYPH: GLYPH };
 })();

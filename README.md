@@ -54,7 +54,9 @@ tablero reproduce la respuesta del rival y una frase dice qué se pierde («Tras
   nombre de usuario (sus API públicas; es lo único de la app que necesita
   conexión), o se pega un PGN, también con las jugadas en castellano, o un FEN.
 - **Informe.** Gráfica de la partida, precisión de cada bando y, en cada error,
-  qué se perdía y qué era mejor. «Practicar estos errores» los convierte en
+  qué se perdía y qué era mejor. Al pasar las jugadas, las que tienen nota la
+  llevan en el tablero: ??, ?, ?!, ! (la única buena) y !! (la mejor, entregando
+  material). «Practicar estos errores» los convierte en
   puzzles del mazo; si varias jugadas eran igual de buenas, valen todas.
 - **Tablero de análisis.** Mover libremente con las tres mejores líneas al lado.
 

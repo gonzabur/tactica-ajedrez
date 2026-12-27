@@ -42,6 +42,46 @@ window.Explain = (function () {
     return pieces.reduce(function (sum, p) { return sum + VALUE[p]; }, 0);
   }
 
+  /** Material que saca quien mueve capturando en `sq`, si se cambia hasta que deja de convenir. */
+  function exchange(game, sq) {
+    var cost = function (m) { return m.piece === "k" ? 99 : VALUE[m.piece]; };
+    var m = game.moves({ verbose: true }).filter(function (x) {
+      return x.to === sq && x.captured && x.captured !== "k";
+    }).sort(function (a, b) { return cost(a) - cost(b); })[0];
+    if (!m) return 0;
+    game.move(m);
+    var gain = VALUE[m.captured] - exchange(game, sq);
+    game.undo();
+    return Math.max(0, gain);
+  }
+
+  /** Lo más que puede ganar quien mueve en una sola casilla. */
+  function hanging(game) {
+    var seen = {};
+    game.moves({ verbose: true }).forEach(function (m) { if (m.captured) seen[m.to] = 1; });
+    return Math.max.apply(null, [0].concat(Object.keys(seen).map(function (sq) { return exchange(game, sq); })));
+  }
+
+  /** ¿La jugada deja material a propósito? Lo que ya estaba colgado antes no cuenta. */
+  function sacrifice(before, uci) {
+    var game = new window.Chess(before);
+    var m = uciMove(game, uci);
+    var after = hanging(game);
+    if (after - (m.captured ? VALUE[m.captured] : 0) < 2) return false;
+    var f = before.split(" ");
+    f[1] = f[1] === "w" ? "b" : "w";
+    f[3] = "-";
+    return after - hanging(new window.Chess(f.join(" "))) >= 2;
+  }
+
+  /** Jugada que se ve sola: mate, coronar, recapturar en `last` o comer algo gratis. */
+  function obvious(before, uci, last) {
+    var game = new window.Chess(before);
+    var m = uciMove(game, uci);
+    return game.in_checkmate() || !!m.promotion ||
+      !!m.captured && (m.to === last || VALUE[m.captured] - exchange(game, m.to) >= 2);
+  }
+
   /** "24…Dxf3" con el número real de la partida. */
   function numbered(fen, san) {
     var f = fen.split(" ");
@@ -197,5 +237,5 @@ window.Explain = (function () {
       (best.lost.length ? " a cambio de " + list(best.lost) : "") + "." + idea };
   }
 
-  return { solution: solution, why: why, uciMove: uciMove, numbered: numbered };
+  return { solution: solution, why: why, uciMove: uciMove, numbered: numbered, sacrifice: sacrifice, obvious: obvious };
 })();

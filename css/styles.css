@@ -27,6 +27,8 @@
   --right-bright: #30d158;  /* verde de éxito de iOS (modo oscuro) */
   --icon-blue: #78b6e8;
   --icon-violet: #cf92d8;
+  --brill: #35c9bc;
+  --great: #6cc777;
   --knob: #ffffff;
   --scrim: rgba(10, 11, 15, .93);
 
@@ -80,6 +82,8 @@
   --right-bright: #34c759;  /* verde de éxito de iOS (modo claro) */
   --icon-blue: #2f6f9e;
   --icon-violet: #7d4a8a;
+  --brill: #0c7d73;
+  --great: #2f7d3b;
   --knob: #ffffff;
   --scrim: rgba(241, 243, 246, .94);
 
@@ -1236,6 +1240,24 @@ html.standalone, html.standalone body { height: 100vh; }
   width: 44%; height: 44%;
   animation: solved-tick .65s .28s both;
 }
+/* Anotación de la jugada (!!, !, ?!, ?, ??): las dos casillas se tiñen y la
+   insignia sale del mismo sello que el visto del mate. */
+.brill { --note: #17b3a6; } .great { --note: #4fae5b; } .slip { --note: #6ba8e8; }
+.mistake { --note: #f0a63d; } .blunder { --note: #f0563d; }
+.mark.note-tint { background: var(--note); opacity: .62; animation: note-tint .2s .28s backwards; }
+.mark.note-tint.from { opacity: .38; }
+@keyframes note-tint { from { opacity: 0; } }
+.mark.note { z-index: 6; }
+.mark.note svg {
+  position: absolute; left: var(--x); top: var(--y);
+  width: 44%; height: 44%;
+  border-radius: 50%;
+  background: var(--note);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+  animation: solved-tick .65s .28s both;
+}
+.mark.note text { fill: #fff; font-size: 14px; font-weight: 800; letter-spacing: -.6px; text-anchor: middle; }
+.mark.note-tint.still, .mark.note.still svg { animation: none; }
 @keyframes solved-tick {
   0%  { opacity: 0; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
   15%, 60% { opacity: 1; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
@@ -1478,7 +1500,9 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 .verdict .blunder, .mv.blunder, .acc .blunder { color: var(--danger); }
 .verdict .mistake, .mv.mistake, .acc .mistake { color: var(--gold); }
 .verdict .slip, .mv.slip, .acc .slip { color: var(--icon-blue); }
-.mv.on.blunder, .mv.on.mistake, .mv.on.slip { color: var(--accent-ink); }
+.verdict .brill, .mv.brill { color: var(--brill); }
+.verdict .great, .mv.great { color: var(--great); }
+.mv.on.brill, .mv.on.great, .mv.on.blunder, .mv.on.mistake, .mv.on.slip { color: var(--accent-ink); }
 .acc { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .acc td { width: 17%; padding: 1px 0; text-align: right; font-weight: 650; }
 .acc th { text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1567,6 +1591,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
   }
   .mark.flash-right::after, .mark.flash-wrong::after { transform: scale(1); }
   .mark.mate::after { animation: none; opacity: 1; }
+  .mark.note-tint, .mark.note svg { animation: none; }
   .mark.flash-right.solved::after, .piece.falling > svg { animation: none; }
   .mark.hint-hold::after { animation: none; opacity: 1; }
   .arrow, .arrow-num { animation: none; }

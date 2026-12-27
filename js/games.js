@@ -61,7 +61,7 @@ window.Games = (function () {
     var mark = { ok: "✓", ko: "✗", draw: "½" }[won] || "·";
     var rival = g.me === "w" ? g.b : g.me === "b" ? g.w : g.w + " – " + g.b;
     var date = new Date(g.t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-    var acc = g.acc && g.me ? Math.round(g.acc[g.me === "w" ? 0 : 1]) : null;
+    var acc = g.ev && g.me ? Math.round(judgeGame(g).acc[g.me === "w" ? 0 : 1]) : null;
     return '<button class="run-item ' + won + '" data-nav="#/informe/' + g.id + '">' +
       '<span class="run-mark" aria-hidden="true">' + mark + "</span>" +
       '<span class="run-text"><b>' + esc(rival) + "</b><small>" +
@@ -453,7 +453,8 @@ window.Games = (function () {
   /**
    * A partir de las notas de cada posición (siempre vistas por blancas), qué
    * jugadas fueron malas y la precisión de cada bando. `base` son las jugadas
-   * dadas (una apertura cargada), que no se juzgan.
+   * dadas (una apertura cargada), que no se juzgan. `isBest[i]`: era la que
+   * quería el motor; si la nota baja es solo que ha mirado más hondo después.
    */
   var OPENING = 10;   // medias jugadas: tan pronto, una imprecisión es más gusto que error
 
@@ -466,11 +467,12 @@ window.Games = (function () {
     return had - now >= 700 ? "mistake" : had - now >= 350 ? "slip" : null;
   }
 
-  function judge(ev, sides, base) {
+  function judge(ev, sides, base, isBest) {
     var marks = {}, acc = { w: [], b: [] };
     for (var i = (base || 0) + 1; i < ev.length; i++) {
       var sign = sides[i] === "w" ? 1 : -1;
       var drop = window.Engine.winPct(sign * ev[i - 1]) - window.Engine.winPct(sign * ev[i]);
+      if (isBest && isBest[i]) { acc[sides[i]].push(100); continue; }
       acc[sides[i]].push(moveAccuracy(drop));
       var v = verdict(drop);
       var spoiled = v ? null : wasted(sign * ev[i - 1], sign * ev[i]);
@@ -516,7 +518,6 @@ window.Games = (function () {
         g.good = good;
         delete g.half;
         reporting = null;
-        g.acc = judge(ev, sidesOf(nodes), g.base).acc;
         window.Store.save();
         showReport(root, g);
         return;
@@ -556,6 +557,15 @@ window.Games = (function () {
     })();
   }
 
+  /** Juicio de una partida ya analizada. Sale de lo guardado, sin volver a montar las posiciones. */
+  function judgeGame(g) {
+    var moves = g.moves.split(" "), best = g.best.split(" ");
+    var white = !g.fen || g.fen.split(" ")[1] === "w";
+    var at = function (fn) { return g.ev.map(function (_, i) { return i ? fn(i) : null; }); };
+    return judge(g.ev, at(function (i) { return (i % 2 === 1) === white ? "w" : "b"; }), g.base,
+      at(function (i) { return best[i - 1].split(",")[0] === moves[i - 1]; }));
+  }
+
   /**
    * ¿Merece !! o ! la jugada i? `res`: las dos mejores del motor en la posición
    * anterior. !!: la mejor, y entregando material sin tenerlo ya ganado. !: la
@@ -592,7 +602,7 @@ window.Games = (function () {
     var nodes = window.Table.build(g.fen, moves);
     var sides = sidesOf(nodes);
     var best = g.best.split(" ");
-    var j = judge(g.ev, sides, g.base);
+    var j = judgeGame(g);
     var WORD = { blunder: "Error grave", mistake: "Error", slip: "Imprecisión" };
     var notes = Object.assign({}, g.good, j.marks);   // si al mirarla mejor resultó un error, manda el error
     var toSave = errorsOf(g, nodes, sides, j.marks);
@@ -624,7 +634,7 @@ window.Games = (function () {
           var cp = -side * g.ev[i];
           var why = best[i] === "-" ? null : window.Explain.why(prev, nodes[i].uci, {
             pv: best[i].split(","), cp: cp, mate: cp > 9500 ? 10000 - cp : null
-          });
+          }, !g.me ? sides[i] : sides[i] === g.me ? null : "rival");
           return '<b class="' + j.marks[i] + '">' + WORD[j.marks[i]] + ".</b> " +
             (why ? esc(why.text) + " " : "") + "Era mejor " + bestSan + ".";
         }
@@ -892,7 +902,7 @@ window.Games = (function () {
 
   return {
     home: home, setup: setup, setupFrom: setupFrom, fromLine: fromLine, play: play, stop: stop,
-    report: report, importer: importer, board: board, judge: judge, praise: praise, fromPgn: fromPgn,
+    report: report, importer: importer, board: board, judge: judge, judgeGame: judgeGame, praise: praise, fromPgn: fromPgn,
     get table() { return active && active.table; }
   };
 })();

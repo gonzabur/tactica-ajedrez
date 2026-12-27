@@ -712,7 +712,7 @@ window.App = (function () {
       : [];
 
     var played = st.games.filter(function (g) { return g.me; });
-    var judged = played.filter(function (g) { return g.acc; }).slice(0, 10);
+    var judged = played.filter(function (g) { return g.ev; }).slice(0, 10);
 
     screen("screen-home",
       homeHead("progreso") +
@@ -740,7 +740,7 @@ window.App = (function () {
           "<div><b>" + window.Mistakes.count + "</b><span>errores por superar</span></div>" +
           "<div><b>" + window.Mistakes.mastered + "</b><span>superados</span></div>" +
           "<div><b>" + (judged.length ? Math.round(judged.reduce(function (sum, g) {
-            return sum + g.acc[g.me === "w" ? 0 : 1]; }, 0) / judged.length) + "%" : "—") +
+            return sum + window.Games.judgeGame(g).acc[g.me === "w" ? 0 : 1]; }, 0) / judged.length) + "%" : "—") +
             "</b><span>precisión jugando</span></div></div>"
         : "") +
 

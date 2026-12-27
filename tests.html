@@ -448,6 +448,13 @@
     assert("Explica: permite mate", /^Permite mate:/.test(r.text) && r.moves.length === 1, r.text);
     // cambiar caballos no es perder nada
     r = why("r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3", "c6d4", line(60, null, "f3d4 e5d4 d1d4"));
+    var lose = ["rnbqkbnr/ppppppp1/8/7p/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "d1h5", line(800, null, "h8h5 g1f3 h5h8")];
+    var quiet = function (cp, who) { return why("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "a2a3", line(cp, null, "e7e5"), who).text; };
+    assert("Explica: la jugada del rival se cuenta en tercera persona",
+      /el rival pierde la dama/.test(why(lose[0], lose[1], lose[2], "rival").text) && /^Ahora quedas mejor tú/.test(quiet(195, "rival")) &&
+      !/ierdes|uedas algo|igues/.test(quiet(41, "rival") + quiet(-100, "rival") + quiet(-500, "rival")), quiet(41, "rival"));
+    assert("Explica: sin saber qué bando llevabas, se nombran los dos",
+      /las blancas pierden la dama/.test(why(lose[0], lose[1], lose[2], "w").text) && /^Las negras quedan mejor/.test(quiet(195, "w")), quiet(195, "w"));
     assert("Explica: un cambio igualado no cuenta como pérdida", !/caballo/.test(r.text), r.text);
   })();
 
@@ -472,6 +479,9 @@
     assert("Informe: dejar pasar un mate en 1 o media ventaja no es buena jugada", j.marks[2] === "mistake" && !!j.marks[4], JSON.stringify(j.marks));
     assert("Informe: las jugadas dadas (apertura cargada) no se juzgan",
       !Object.keys(window.Games.judge([0, 0, 600, 600, 600], sides, 2).marks).length);
+    // la nota baja de una búsqueda a otra, pero se jugó lo que quería el motor
+    j = window.Games.judgeGame({ moves: "e2e4 e7e5 g1f3", best: "e2e4,e7e5 c7c5 g1f3 b8c6", ev: [200, 0, 0, -300], me: "w" });
+    assert("Informe: jugar la mejor del motor no es un error ni baja la precisión", !j.marks[1] && !j.marks[3] && j.acc[0] === 100, JSON.stringify(j));
     // ! y !!: el motor va de mentira; aquí se prueba qué cuenta como sacrificio y qué se ve solo
     var praise = function (san, other, cp) {
       var g = new window.Chess(), uci = san.split(" ").map(function (s) { var m = g.move(s); return m.from + m.to; });

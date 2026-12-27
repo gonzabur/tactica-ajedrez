@@ -88,12 +88,39 @@ window.Explain = (function () {
     return f[5] + (f[1] === "w" ? "." : "…") + window.Notation.san(san);
   }
 
+  /** Las frases de why(), según de quién sea la jugada mala. */
+  function voice(who) {
+    if (!who) return {
+      lose: "pierdes", crown: "el rival corona", winning: "Sigues ganando, pero había algo bastante mejor.",
+      ahead: "Quedas algo mejor, pero la posición daba para más.",
+      level: "No pierdes nada, pero la ocasión se escapa: queda igualado.",
+      worse: "El rival queda mejor.", lostIt: "El rival se queda con la partida ganada."
+    };
+    if (who === "rival") return {
+      lose: "el rival pierde", crown: "coronas", winning: "El rival sigue ganando, pero tenía algo bastante mejor.",
+      ahead: "El rival queda algo mejor, pero la posición daba para más.",
+      level: "El rival deja escapar su ventaja: queda igualado.",
+      worse: "Ahora quedas mejor tú.", lostIt: "Te quedas con la partida ganada."
+    };
+    var it = who === "w" ? "as blancas" : "as negras", other = who === "w" ? "as negras" : "as blancas";
+    return {
+      lose: "l" + it + " pierden", crown: "l" + other + " coronan",
+      winning: "L" + it + " siguen ganando, pero tenían algo bastante mejor.",
+      ahead: "L" + it + " quedan algo mejor, pero la posición daba para más.",
+      level: "L" + it + " dejan escapar su ventaja: queda igualado.",
+      worse: "L" + other + " quedan mejor.", lostIt: "L" + other + " se quedan con la partida ganada."
+    };
+  }
+
   /**
    * `before`: posición antes de la jugada mala. `uci`: esa jugada. `line`: la
    * mejor línea del motor desde la posición resultante, vista por el rival.
+   * `who`: de quién es la jugada. Nada, tuya; "rival"; o "w"/"b" si no se sabe
+   * qué bando llevabas.
    * Devuelve { text, moves }: la frase y las jugadas (uci) que la demuestran.
    */
-  function why(before, uci, line) {
+  function why(before, uci, line, who) {
+    var say = voice(who);
     var game = new window.Chess(before);
     var first = uciMove(game, uci);
     if (!first || !line || !line.pv.length) return null;
@@ -138,18 +165,16 @@ window.Explain = (function () {
       var s = hit.step;
       return {
         text: "Tras " + replySan + (s.promoted && !s.lost.length
-          ? " el rival corona un peón."
-          : " pierdes " + (list(s.lost) || "material") +
+          ? " " + say.crown + " un peón."
+          : " " + say.lose + " " + (list(s.lost) || "material") +
             (s.won.length ? " a cambio de " + list(s.won) : "") + "."),
         moves: line.pv.slice(0, hit.at + 1)
       };
     }
 
     return {
-      text: (rival <= -200 ? "Sigues ganando, pero había algo bastante mejor."
-        : rival <= -60 ? "Quedas algo mejor, pero la posición daba para más."
-        : rival < 60 ? "No pierdes nada, pero la ocasión se escapa: queda igualado."
-        : rival < 300 ? "El rival queda mejor." : "El rival se queda con la partida ganada.") + " La respuesta es " + replySan + ".",
+      text: (rival <= -200 ? say.winning : rival <= -60 ? say.ahead : rival < 60 ? say.level
+        : rival < 300 ? say.worse : say.lostIt) + " La respuesta es " + replySan + ".",
       moves: line.pv.slice(0, 3)   // sin pérdida clara, ayuda ver cómo sigue
     };
   }

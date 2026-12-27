@@ -2,5 +2,5 @@
  * Versión mostrada en Ajustes. La rellena tools/publicar.sh: sube el último
  * número en cada publicación y apunta el commit (en un commit aparte).
  */
-window.APP_VERSION = "2.0.4";
+window.APP_VERSION = "2.0.5";
 window.APP_COMMIT = "3766a65";

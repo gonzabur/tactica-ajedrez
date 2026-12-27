@@ -90,6 +90,13 @@ window.App = (function () {
     );
     wireNav();
     wireHome();
+    on(".today-info", function (e) {
+      e.stopPropagation();   // la tarjeta entera abre la sesión
+      ask("Cada día, " + window.Modes.dailyState().goal + " puzzles elegidos para ti: errores tuyos que hoy toca " +
+        "repasar, motivos en los que flojeas y puzzles a tu nivel.\n\nPuedes dejarla a medias y seguir más tarde. " +
+        "Los puzzles nuevos cuentan para tu rating; repasar errores no lo cambia.\n\n" +
+        "Si no la quieres aquí, quítala en Ajustes.", "Entendido");
+    });
     on("[data-place]", function (e) {
       st.placed = true;
       window.Store.setRating(+e.currentTarget.getAttribute("data-place"));
@@ -107,8 +114,17 @@ window.App = (function () {
         }).join("") + "</div></section>";
   }
 
-  /** La sesión del día: lo primero que se ve y un solo toque para empezar. */
+  /** La sesión del día: lo primero que se ve y un solo toque para empezar.
+   *  Se puede quitar en Ajustes; el aviso de aperturas se queda. */
   function dailyCard() {
+    var due = window.Openings.dueItems().length;
+    return (window.Store.settings.daily ? sessionCard() : "") +
+      (due ? '<button class="link-row due-row" data-section="aperturas">' +
+        (due === 1 ? "1 línea de aperturas toca hoy" : due + " líneas de aperturas tocan hoy") +
+        "<span>›</span></button>" : "");
+  }
+
+  function sessionCard() {
     var d = window.Modes.dailyState();
     var full = d.done >= d.goal;
     var plan = window.Modes.dailyPlan(d.goal - d.done);
@@ -116,17 +132,17 @@ window.App = (function () {
                plan.weak ? plan.weak + (plan.weak === 1 ? " motivo flojo" : " motivos flojos") : "",
                plan.rated ? plan.rated + " a tu nivel" : ""].filter(Boolean).join(" · ");
     var part = Math.min(1, d.done / d.goal);
-    var due = window.Openings.dueItems().length;
-    return '<button class="today' + (full ? " done" : "") + '" data-nav="#/hoy">' +
+    // toda la tarjeta lleva a la sesión; «Empezar» es el botón de verdad, para el teclado
+    return '<div class="today' + (full ? " done" : "") + '" data-nav="#/hoy">' +
       '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/>' +
         '<circle class="on" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="' +
         (part * 100).toFixed(1) + ' 100"/><text x="22" y="22" dy=".35em">' + (full ? "✓" : d.done) + "</text></svg>" +
       '<span class="mode-text"><b>Sesión de hoy</b><small>' +
         (full ? "Hecha: " + d.ok + " de " + d.goal + " a la primera. ¿Otra?" : mix) + "</small></span>" +
-      '<span class="today-go">' + (full ? "Repetir" : d.done ? "Seguir" : "Empezar") + "</span></button>" +
-      (due ? '<button class="link-row due-row" data-section="aperturas">' +
-        (due === 1 ? "1 línea de aperturas toca hoy" : due + " líneas de aperturas tocan hoy") +
-        "<span>›</span></button>" : "");
+      '<button class="today-info" aria-label="Qué es la sesión de hoy"><svg viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.4v.1"/></svg></button>' +
+      '<button class="today-go">' + (full ? "Repetir" : d.done ? "Seguir" : "Empezar") + "</button></div>";
   }
 
   function mistakesCard() {
@@ -919,6 +935,7 @@ window.App = (function () {
       '<div class="switch-list">' +
         toggle("sound", "Sonido", "Efectos al mover y al acertar", s.sound) +
         toggle("coords", "Coordenadas", "Letras y números en el borde del tablero", s.coords) +
+        toggle("daily", "Sesión de hoy", "La tarjeta con los puzzles del día en Táctica", s.daily) +
         toggle("spanish", "Notación española", "Cf3 y Dxd5 en vez de Nf3 y Qxd5", s.spanish) +
       "</div>" +
 

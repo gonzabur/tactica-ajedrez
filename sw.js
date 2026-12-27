@@ -11,7 +11,7 @@ const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css?v=d980c609",
+  "./css/styles.css?v=0109d782",
   "./vendor/chess.js",
   "./vendor/stockfish/stockfish.wasm.js",
   "./vendor/stockfish/stockfish.wasm",

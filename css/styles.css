@@ -1374,10 +1374,13 @@ html.standalone, html.standalone body { height: 100vh; }
   text-align: left; cursor: pointer;
   transition: transform .1s;
 }
-button.today:active { transform: scale(.985); }
+.today[data-nav]:active:not(:has(.today-info:active)) { transform: scale(.985); }
 .today .mode-text b { font-size: 17px; font-weight: 700; }
 .today .mode-text small { color: inherit; opacity: .82; }
-.today-go { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.today-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+/* 44 px de zona táctil sin ensanchar la tarjeta */
+.today-info { flex: none; width: 44px; height: 44px; margin: -8px -14px -8px -10px; padding: 11px; border: 0; background: none; color: inherit; cursor: pointer; }
+.today-info svg { display: block; width: 22px; height: 22px; }
 .ring { width: 46px; height: 46px; flex: none; }
 .ring circle { fill: none; stroke: currentColor; stroke-width: 4; opacity: .22; }
 .ring .on { opacity: 1; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
@@ -1519,7 +1522,7 @@ textarea { resize: vertical; display: block; margin-bottom: 10px; line-height: 1
 .layer { position: fixed; inset: 0; z-index: 30; max-width: 520px; margin: 0 auto; background: var(--bg); overflow: hidden; }
 
 .ask { z-index: 60; }
-.ask p { margin: 0 0 20px; font-size: 15.5px; line-height: 1.45; }
+.ask p { margin: 0 0 20px; font-size: 15.5px; line-height: 1.45; white-space: pre-line; }
 
 /* --- pantallas anchas ---------------------------------------------------------------
    Tablero grande a la izquierda y todo lo demás en una columna a su lado; las

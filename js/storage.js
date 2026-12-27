@@ -29,6 +29,7 @@ window.Store = (function () {
       section: "tactica",   // tactica | aperturas | partidas
       spanish: true,        // jugadas con R D T A C en vez de K Q R B N
       level: 2,             // nivel del rival en las partidas (índice en Engine.levels)
+      daily: true,          // la tarjeta «Sesión de hoy» en Táctica
       coach: true,          // avisar de los errores graves mientras se juega
       users: {}             // nombres en chess.com y Lichess, para importar partidas
     },
